@@ -7,7 +7,7 @@ describe("public prop schema", () => {
     expect(config.schemaVersion).toBe(1);
     expect(config.asset.source).toBe("none");
     expect(config.publicHotspots).toEqual([]);
-    expect(config.sharingPolicy.allowPlayerInspection).toBe(true);
+    expect(config.sharingPolicy.allowPlayerInspection).toBe(false);
   });
 
   it("preserves only valid published hotspots", () => {
