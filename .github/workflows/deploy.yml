@@ -45,13 +45,13 @@ jobs:
 
       - name: Build and generate absolute Owlbear manifest URLs
         env:
-          LENTE3D_ASSET_BASE_URL: https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@${{ steps.version.outputs.version }}/
+          LENTE3D_ASSET_BASE_URL: https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v${{ steps.version.outputs.version }}/
         run: npm run build
 
       - name: Verify generated manifest uses only release-scoped HTTPS URLs
         shell: bash
         run: |
-          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('dist/manifest.json','utf8')); const base='https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@${{ steps.version.outputs.version }}/'; for(const u of [m.icon,m.background_url,m.action.icon,m.action.popover]) { if(typeof u!=='string' || !u.startsWith(base)) throw new Error('Invalid manifest resource URL: '+u); } for(const f of ['index.html','viewer.html','background.html','lente3d.svg','inspect.svg']) if(!fs.existsSync('dist/'+f)) throw new Error('Missing dist asset: '+f); console.log('Manifest URLs and entry files verified.');"
+          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('dist/manifest.json','utf8')); const base='https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v${{ steps.version.outputs.version }}/'; for(const u of [m.icon,m.background_url,m.action.icon,m.action.popover]) { if(typeof u!=='string' || !u.startsWith(base)) throw new Error('Invalid manifest resource URL: '+u); } for(const f of ['index.html','viewer.html','background.html','lente3d.svg','inspect.svg']) if(!fs.existsSync('dist/'+f)) throw new Error('Missing dist asset: '+f); console.log('Manifest URLs and entry files verified.');"
 
       - name: Upload verified build artifact
         uses: actions/upload-artifact@v4
