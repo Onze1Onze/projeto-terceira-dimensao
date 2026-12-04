@@ -63,9 +63,9 @@ O workflow `.github/workflows/deploy.yml` executa typecheck, testes e build. Ao 
 
 **URL do manifest para cadastrar no Owlbear Rodeo:**
 
-`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@gh-pages/manifest.json`
+`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@249b2eced9789df7b750d25587da831801b46e6e/manifest.json`
 
-Os arquivos HTML, JavaScript, CSS e SVG são servidos pelo mesmo diretório CDN; o build usa caminhos relativos para que o manifest resolva os recursos corretamente. O CDN pode manter aliases de branch em cache por até 12 horas; para atualizações imediatas após uma publicação, use o commit da branch `gh-pages` como versão no URL ou aguarde a atualização do cache.
+Os arquivos HTML, JavaScript, CSS e SVG são servidos pelo mesmo diretório CDN; o build usa caminhos relativos para que o manifest resolva os recursos corretamente. O endereço está fixado no commit publicado `249b2eced9789df7b750d25587da831801b46e6e`, evitando resolução por alias de branch e variação de cache. Para publicar uma nova versão, atualize o identificador do commit no link após validar o novo deploy.
 
 O workflow também mantém um artefato `lente3d-dist` na execução para diagnóstico/recuperação.
 
