@@ -1,7 +1,8 @@
 import * as THREE from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import type { LightingPreset } from "../core/schema";
+import type { LightingPreset, ModelTransform } from "../core/schema";
+import { TransformControls } from "three/addons/controls/TransformControls.js";
 import { fitCameraToObject, projectPointToLocal } from "./geometry";
 
 export interface PickResult {
@@ -13,6 +14,7 @@ export interface PickResult {
 }
 
 export interface ComponentInfo { id: number; name: string; visible: boolean }
+export type TransformMode = "inspect" | "translate" | "rotate" | "scale";
 
 export class SceneController {
   readonly renderer: THREE.WebGLRenderer;
@@ -21,6 +23,8 @@ export class SceneController {
   readonly controls: OrbitControls;
   readonly canvas: HTMLCanvasElement;
   readonly root = new THREE.Group();
+  readonly manipulationRoot = new THREE.Group();
+  readonly transformControls: TransformControls;
   readonly markerRoot = new THREE.Group();
   readonly raycaster = new THREE.Raycaster();
   readonly pointer = new THREE.Vector2();
@@ -42,6 +46,9 @@ export class SceneController {
   private clippingPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
   private clippingEnabled = false;
   private localAssetUrl?: string;
+  private transformMode: TransformMode = "inspect";
+  private orbitEnabled = true;
+  private draggingTransform = false;
   onContextLost?: () => void;
 
   constructor(mount: HTMLElement, background = "#191a1b") {
@@ -71,6 +78,23 @@ export class SceneController {
     this.controls.autoRotateSpeed = 1.1;
     this.controls.target.set(0, 0, 0);
 
+    this.transformControls = new TransformControls(this.camera, this.canvas);
+    this.transformControls.setSpace("local");
+    this.transformControls.setSize(0.9);
+    this.transformControls.addEventListener("dragging-changed", (event) => {
+      this.draggingTransform = Boolean((event as { value?: boolean }).value);
+      this.controls.enabled = this.orbitEnabled && !this.draggingTransform;
+    });
+    this.transformControls.addEventListener("objectChange", () => {
+      this.manipulationRoot.scale.set(
+        THREE.MathUtils.clamp(this.manipulationRoot.scale.x, 0.001, 1000),
+        THREE.MathUtils.clamp(this.manipulationRoot.scale.y, 0.001, 1000),
+        THREE.MathUtils.clamp(this.manipulationRoot.scale.z, 0.001, 1000)
+      );
+    });
+    this.scene.add(this.transformControls.getHelper());
+    this.transformControls.getHelper().visible = false;
+
     this.ambientLight = new THREE.HemisphereLight(0xe2e5eb, 0x292b31, 1.2);
     this.keyLight = new THREE.DirectionalLight(0xfff0d9, 2.5);
     this.keyLight.position.set(3, 4, 5);
@@ -81,9 +105,11 @@ export class SceneController {
     this.scene.add(this.ambientLight, this.keyLight, this.fillLight, this.rimLight);
     this.scene.add(new THREE.GridHelper(5, 20, 0x3f4144, 0x2a2c2f));
     this.root.name = "LENTE3D_ROOT";
+    this.manipulationRoot.name = "LENTE3D_OBJECT_TRANSFORM";
     this.markerRoot.name = "LENTE3D_MARKERS";
     this.root.add(this.markerRoot);
-    this.scene.add(this.root);
+    this.manipulationRoot.add(this.root);
+    this.scene.add(this.manipulationRoot);
 
     this.resizeObserver = new ResizeObserver(() => this.resize());
     this.resizeObserver.observe(this.mount);
@@ -139,6 +165,11 @@ export class SceneController {
       }
     });
     this.root.add(content);
+    const bounds = new THREE.Box3().setFromObject(this.root);
+    if (bounds.isEmpty()) throw new Error("O modelo não contém geometria renderizável.");
+    const center = bounds.getCenter(new THREE.Vector3());
+    this.manipulationRoot.position.copy(center);
+    this.root.position.sub(center);
     this.clips = gltf.animations ?? [];
     if (this.clips.length) this.mixer = new THREE.AnimationMixer(content);
     const meshes = this.getMeshes();
@@ -164,6 +195,10 @@ export class SceneController {
     const plane = new THREE.Mesh(new THREE.PlaneGeometry(planeWidth, planeHeight), material);
     plane.name = "Imagem 2D / plano 2.5D";
     this.root.add(plane);
+    const bounds = new THREE.Box3().setFromObject(this.root);
+    const center = bounds.getCenter(new THREE.Vector3());
+    this.manipulationRoot.position.copy(center);
+    this.root.position.sub(center);
     this.radius = fitCameraToObject(this.camera, plane, this.controls.target);
     this.controls.update();
     this.resize();
@@ -183,6 +218,12 @@ export class SceneController {
 
   private clearModel(): void {
     this.pauseAnimation();
+    this.manipulationRoot.position.set(0, 0, 0);
+    this.manipulationRoot.rotation.set(0, 0, 0);
+    this.manipulationRoot.scale.set(1, 1, 1);
+    this.root.position.set(0, 0, 0);
+    this.root.rotation.set(0, 0, 0);
+    this.root.scale.set(1, 1, 1);
     for (const child of [...this.root.children]) {
       if (child === this.markerRoot) continue;
       this.root.remove(child);
@@ -256,6 +297,63 @@ export class SceneController {
     };
   }
 
+  setTransformMode(mode: TransformMode): void {
+    this.transformMode = mode;
+    if (mode === "inspect") {
+      this.transformControls.detach();
+      this.transformControls.getHelper().visible = false;
+      this.controls.enabled = this.orbitEnabled;
+      this.draggingTransform = false;
+      return;
+    }
+    this.transformControls.attach(this.manipulationRoot);
+    this.transformControls.setMode(mode);
+    this.transformControls.getHelper().visible = true;
+    this.controls.enabled = this.orbitEnabled && !this.draggingTransform;
+  }
+
+  getTransformMode(): TransformMode { return this.transformMode; }
+  setTransformSpace(space: "local" | "world"): void { this.transformControls.setSpace(space); }
+  setTransformAxes(x: boolean, y: boolean, z: boolean): void {
+    this.transformControls.showX = x;
+    this.transformControls.showY = y;
+    this.transformControls.showZ = z;
+    this.transformControls.showXY = x && y;
+    this.transformControls.showYZ = y && z;
+    this.transformControls.showXZ = x && z;
+    this.transformControls.showXYZE = x && y && z;
+  }
+  setOrbitEnabled(enabled: boolean): void {
+    this.orbitEnabled = enabled;
+    this.controls.enabled = enabled && !this.draggingTransform;
+  }
+  getModelTransform(): ModelTransform {
+    return {
+      position: [this.manipulationRoot.position.x, this.manipulationRoot.position.y, this.manipulationRoot.position.z],
+      rotationDeg: [
+        THREE.MathUtils.radToDeg(this.manipulationRoot.rotation.x),
+        THREE.MathUtils.radToDeg(this.manipulationRoot.rotation.y),
+        THREE.MathUtils.radToDeg(this.manipulationRoot.rotation.z)
+      ],
+      scale: [this.manipulationRoot.scale.x, this.manipulationRoot.scale.y, this.manipulationRoot.scale.z]
+    };
+  }
+  setModelTransform(transform: ModelTransform): void {
+    this.manipulationRoot.position.set(...transform.position);
+    this.manipulationRoot.rotation.set(
+      THREE.MathUtils.degToRad(transform.rotationDeg[0]),
+      THREE.MathUtils.degToRad(transform.rotationDeg[1]),
+      THREE.MathUtils.degToRad(transform.rotationDeg[2]),
+      "XYZ"
+    );
+    this.manipulationRoot.scale.set(...transform.scale);
+    this.manipulationRoot.updateMatrixWorld(true);
+    this.transformControls.getHelper().updateMatrixWorld(true);
+  }
+  resetModelTransform(): void {
+    this.setModelTransform({ position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] });
+  }
+
   setLighting(preset: LightingPreset): void {
     const presets: Record<LightingPreset, [number, number, number, number]> = {
       neutral: [1.2, 2.5, 0.85, 1.4],
@@ -295,6 +393,7 @@ export class SceneController {
       (this.controls as any).object = next;
       this.camera = next;
     }
+    this.transformControls.camera = this.camera;
     this.controls.target.copy(target);
     this.controls.update();
   }
@@ -394,6 +493,8 @@ export class SceneController {
     this.destroyed = true;
     cancelAnimationFrame(this.animationFrame);
     this.resizeObserver.disconnect();
+    this.transformControls.detach();
+    this.transformControls.dispose();
     this.controls.dispose();
     this.canvas.removeEventListener("webglcontextlost", this.handleContextLost);
     this.clearModel();

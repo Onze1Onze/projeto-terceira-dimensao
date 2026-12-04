@@ -20,6 +20,17 @@
 
 As versões diretas são exatas no `package.json`. Não há `package-lock.json` neste pacote, pois o registry npm não pôde ser acessado durante a implementação; portanto, as dependências transitivas ainda não estão travadas.
 
+## Manipulação direta do objeto 3D
+
+- O `TransformControls` do Three.js é anexado a um grupo de transformação que envolve o modelo 3D e os marcadores.
+- Os modos `translate`, `rotate` e `scale` controlam o objeto (não a câmera); os eixos X/Y/Z e o espaço local/mundo são configuráveis.
+- `OrbitControls` continua controlando somente a câmera. O evento `dragging-changed` desativa temporariamente o orbit enquanto um gizmo está sendo arrastado.
+- O pivô do grupo é calculado pelo centro real do bounding box do modelo; a hierarquia GLTF não é achatada.
+- Os hotspots continuam em coordenadas locais do item, pois o grupo de manipulação envolve a estrutura interna sem mudar o referencial dos marcadores.
+- `modelTransform` persiste posição, rotação Euler em graus e escala no metadata público. Somente o mestre pode salvar a transformação para a mesa.
+- O visualizador não grava as transformações no item 2D do Owlbear. O prop original no mapa fica intacto.
+- Imagem 2D continua sendo plano 2.5D; transformação volumétrica exige GLB/GLTF.
+
 ## Persistência
 
 - Namespace: `com.onze1onze.lente3d/prop` em metadata do item.

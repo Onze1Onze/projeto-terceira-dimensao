@@ -23,6 +23,10 @@ Extensão investigativa para Owlbear Rodeo 2.x. Seleciona um prop existente na c
 | Broadcast transitório de perspectiva | Implementado |
 | Deploy automático para GitHub Pages | Workflow incluído; requer habilitar Pages com fonte GitHub Actions |
 
+A transformação do modelo é independente da transformação do item 2D do Owlbear. Mover, rotacionar ou escalar no visualizador não altera posição, rotação ou escala no mapa 2D. O mestre pode clicar em **Salvar transformação** para persistir a transformação 3D no metadata público do prop.
+
+Se o prop tiver somente uma imagem PNG/JPG/WebP sem GLB/GLTF associado, a extensão manipula apenas um plano 2.5D. Para manejar volume, faces traseiras e geometria reais, é necessário associar um modelo GLB/GLTF.
+
 Alguns recursos avançados do prompt mestre não fazem parte desta primeira entrega: decoders Draco/Meshopt/KTX2, visualização de normais/UV, shader térmico/UV, anexos multimídia, histórico de revisão de configuração, autenticação/backend de storage e testes automatizados dentro de uma sala Owlbear real. Não existe conversão automática de imagem 2D para malha 3D.
 
 ## Requisitos

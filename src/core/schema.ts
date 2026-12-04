@@ -31,9 +31,16 @@ export interface PublicHotspot {
   author: string;
 }
 
+export interface ModelTransform {
+  position: [number, number, number];
+  rotationDeg: [number, number, number];
+  scale: [number, number, number];
+}
+
 export interface PublicPropConfig {
   schemaVersion: number;
   assetRevision: number;
+  modelTransform: ModelTransform;
   investigativeName: string;
   description: string;
   asset: AssetReference;
@@ -88,13 +95,14 @@ export function defaultPublicConfig(): PublicPropConfig {
   return {
     schemaVersion: SCHEMA_VERSION,
     assetRevision: 1,
+    modelTransform: { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] },
     investigativeName: "",
     description: "",
     asset: { source: "none" },
     sharingPolicy: {
       allowPlayerInspection: false,
       allowPlayerAnnotations: false,
-      allowPlayerCameraControl: false
+      allowPlayerCameraControl: true
     },
     viewerDefaults: {
       autoRotate: false,
@@ -124,6 +132,7 @@ export function readPublicConfig(metadata: unknown): PublicPropConfig {
   return {
     schemaVersion: SCHEMA_VERSION,
     assetRevision: finiteNumber(value.assetRevision, 1),
+    modelTransform: readModelTransform(value.modelTransform),
     investigativeName: safeText(value.investigativeName, 120),
     description: safeText(value.description, 4000),
     asset: {
@@ -178,6 +187,22 @@ function sanitizePublicHotspot(value: PublicHotspot): PublicHotspot {
     color: value.color,
     createdAt: Number.isFinite(value.createdAt) ? value.createdAt : Date.now(),
     author: safeText(value.author, 120)
+  };
+}
+
+function readModelTransform(value: unknown): ModelTransform {
+  const fallback: ModelTransform = { position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] };
+  if (!value || typeof value !== "object") return fallback;
+  const raw = value as Partial<ModelTransform>;
+  const tuple = (candidate: unknown, fallbackValue: [number, number, number], min: number, max: number): [number, number, number] => {
+    if (!Array.isArray(candidate) || candidate.length !== 3) return fallbackValue;
+    if (candidate.some((entry) => typeof entry !== "number" || !Number.isFinite(entry) || entry < min || entry > max)) return fallbackValue;
+    return candidate as [number, number, number];
+  };
+  return {
+    position: tuple(raw.position, fallback.position, -10000, 10000),
+    rotationDeg: tuple(raw.rotationDeg, fallback.rotationDeg, -1000000, 1000000),
+    scale: tuple(raw.scale, fallback.scale, 0.001, 1000)
   };
 }
 

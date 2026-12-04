@@ -8,6 +8,8 @@ describe("public prop schema", () => {
     expect(config.asset.source).toBe("none");
     expect(config.publicHotspots).toEqual([]);
     expect(config.sharingPolicy.allowPlayerInspection).toBe(false);
+    expect(config.sharingPolicy.allowPlayerCameraControl).toBe(true);
+    expect(config.modelTransform).toEqual({ position: [0, 0, 0], rotationDeg: [0, 0, 0], scale: [1, 1, 1] });
   });
 
   it("preserves only valid published hotspots", () => {
@@ -24,6 +26,16 @@ describe("public prop schema", () => {
     };
     expect(readPublicConfig(raw).publicHotspots).toHaveLength(1);
     expect(readPublicConfig(raw).publicHotspots[0].id).toBe("safe");
+  });
+
+  it("sanitizes persisted object transforms", () => {
+    const config = readPublicConfig({
+      [ITEM_METADATA_KEY]: {
+        ...defaultPublicConfig(),
+        modelTransform: { position: [2, 3, 4], rotationDeg: [0, 90, 360], scale: [2, 0, 4] }
+      }
+    });
+    expect(config.modelTransform).toEqual({ position: [2, 3, 4], rotationDeg: [0, 90, 360], scale: [1, 1, 1] });
   });
 
   it("accepts only public HTTPS asset URLs", () => {

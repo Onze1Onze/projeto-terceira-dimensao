@@ -4,6 +4,8 @@ Data: 2026-12-03 (America/Fortaleza)
 
 ## Verificações concluídas neste ambiente
 
+- Implementado modo de manipulação direta do modelo 3D com gizmos de mover, rotacionar e escalar nos eixos X/Y/Z; órbita da câmera permanece independente.
+
 - TypeScript: 10 arquivos `.ts` passaram pela análise sintática/transpilação com o compilador TypeScript global, sem diagnóstico de parsing. Isto não equivale a typecheck semântico.
 - JSON: `package.json`, `tsconfig.json` e `public/manifest.json` foram analisados pelo parser JSON, todos válidos.
 - Empacotamento: `LENTE-3D-Owlbear-Extension.zip` foi testado com `unzip -t`, sem erros de integridade.

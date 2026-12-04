@@ -1,7 +1,7 @@
 {
   "name": "lente-3d-owlbear-extension",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "type": "module",
   "description": "Extensão investigativa para inspeção tridimensional de props no Owlbear Rodeo 2.x",
   "scripts": {

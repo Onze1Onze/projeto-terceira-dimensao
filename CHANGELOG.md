@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.0 — 2026-12-03
+
+- Adicionado modo de transformação direta do objeto 3D via Three.js TransformControls.
+- Gizmos para mover, rotacionar até 360° e escalar nos eixos X/Y/Z.
+- Alternância entre espaço local e mundo e habilitação individual de eixos.
+- Separação entre órbita da câmera e transformação do modelo.
+- Persistência opcional da transformação 3D para todos os participantes, sem alterar o prop 2D.
+
 ## 1.0.0 — 2026-12-03
 
 - Primeira implementação do LENTE 3D.

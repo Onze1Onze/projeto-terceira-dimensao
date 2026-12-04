@@ -56,6 +56,23 @@ function renderViewer(): void {
               <button class="tool-button" data-action="projection">Perspectiva</button>
             </div>
           </div>
+          <div id="transform-toolbar" class="transform-toolbar">
+            <div class="transform-heading"><strong>OBJETO 3D</strong><span>GIZMOS DE MANIPULAÇÃO</span></div>
+            <div class="transform-modes">
+              <button class="tool-button is-active" data-transform-mode="inspect">Inspecionar</button>
+              <button class="tool-button" data-transform-mode="translate">Mover</button>
+              <button class="tool-button" data-transform-mode="rotate">Rotacionar</button>
+              <button class="tool-button" data-transform-mode="scale">Escalar</button>
+            </div>
+            <div class="transform-options">
+              <label class="compact-control">Espaço <select id="transform-space"><option value="local">Local</option><option value="world">Mundo</option></select></label>
+              <label class="axis-toggle"><input type="checkbox" id="axis-x" checked /><span>X</span></label>
+              <label class="axis-toggle"><input type="checkbox" id="axis-y" checked /><span>Y</span></label>
+              <label class="axis-toggle"><input type="checkbox" id="axis-z" checked /><span>Z</span></label>
+              <button id="reset-transform" class="tool-button">Reset objeto</button>
+              <button id="save-transform" class="tool-button transform-save">Salvar transformação</button>
+            </div>
+          </div>
           <div class="viewport-frame">
             <div id="viewport" class="viewport"></div>
             <div id="viewport-empty" class="viewport-empty"><div class="empty-cross">＋</div><strong>Sem geometria 3D associada</strong><p>Associe um arquivo GLB/GLTF no painel do mestre ou utilize a imagem 2D do prop como referência planar.</p></div>
@@ -118,6 +135,24 @@ function wireUI(): void {
   root.querySelectorAll<HTMLElement>("[data-action]").forEach((button) => button.addEventListener("click", () => void handleAction(button.dataset.action ?? "")));
   root.querySelectorAll<HTMLElement>("[data-view]").forEach((button) => button.addEventListener("click", () => controller?.cameraPreset(button.dataset.view as "front" | "back" | "left" | "right" | "top")));
   root.querySelectorAll<HTMLButtonElement>("[data-tab]").forEach((button) => button.addEventListener("click", () => setTab(button.dataset.tab ?? "evidence")));
+  root.querySelectorAll<HTMLButtonElement>("[data-transform-mode]").forEach((button) => button.addEventListener("click", () => {
+    setObjectTransformMode(button.dataset.transformMode as "inspect" | "translate" | "rotate" | "scale");
+  }));
+  document.querySelector<HTMLSelectElement>("#transform-space")!.addEventListener("change", (event) => controller?.setTransformSpace((event.currentTarget as HTMLSelectElement).value as "local" | "world"));
+  for (const axis of ["x", "y", "z"] as const) {
+    document.querySelector<HTMLInputElement>(`#axis-${axis}`)!.addEventListener("change", () => {
+      controller?.setTransformAxes(
+        document.querySelector<HTMLInputElement>("#axis-x")!.checked,
+        document.querySelector<HTMLInputElement>("#axis-y")!.checked,
+        document.querySelector<HTMLInputElement>("#axis-z")!.checked
+      );
+    });
+  }
+  document.querySelector<HTMLButtonElement>("#reset-transform")!.addEventListener("click", () => {
+    controller?.resetModelTransform();
+    setStatus("Transformação 3D reiniciada. Use Salvar transformação para persistir para a mesa.");
+  });
+  document.querySelector<HTMLButtonElement>("#save-transform")!.addEventListener("click", () => void saveObjectTransform());
   document.querySelector<HTMLButtonElement>("#add-evidence")!.addEventListener("click", () => startAddEvidence());
   document.querySelector<HTMLButtonElement>("#close-editor")!.addEventListener("click", closeEvidenceEditor);
   document.querySelector<HTMLButtonElement>("#save-evidence")!.addEventListener("click", () => void saveEvidence());
@@ -178,7 +213,7 @@ async function loadAsset(): Promise<void> {
   controller.setLighting(config.viewerDefaults.lighting);
   controller.setAutoRotate(config.viewerDefaults.autoRotate);
   controller.setProjection(config.viewerDefaults.projection);
-  controller.controls.enabled = role === "GM" || config.sharingPolicy.allowPlayerCameraControl;
+  controller.setOrbitEnabled(role === "GM" || config.sharingPolicy.allowPlayerCameraControl);
   if (role !== "GM") document.querySelector<HTMLButtonElement>("#share-perspective")!.hidden = true;
   let assetError = "";
   try {
@@ -232,6 +267,11 @@ async function loadAsset(): Promise<void> {
   if (modeTag) modeTag.textContent = displayMode === "3D" ? "MODO 3D" : displayMode === "2.5D" ? "MODO 2.5D" : "SEM ASSET";
   if (empty) empty.hidden = displayMode !== "NONE";
   if (displayMode === "NONE") setDiagnostic(assetError || "Nenhum modelo GLB/GLTF ou imagem 2D compatível foi encontrado para este prop.");
+  controller?.setModelTransform(config.modelTransform);
+  controller?.setTransformMode("inspect");
+  const transformToolbar = document.querySelector<HTMLElement>("#transform-toolbar");
+  if (transformToolbar) transformToolbar.hidden = role !== "GM";
+  root.querySelectorAll<HTMLButtonElement>("[data-transform-mode], #reset-transform, #save-transform").forEach((button) => { button.disabled = displayMode === "NONE"; });
   if (role !== "GM" && !config.sharingPolicy.allowPlayerAnnotations) document.querySelector<HTMLButtonElement>("#add-evidence")!.hidden = true;
   renderHotspots();
   if (displayMode === "2.5D") {
@@ -332,6 +372,7 @@ function closeEvidenceEditor(): void {
 }
 
 function startAddEvidence(): void {
+  if (controller && controller.getTransformMode() !== "inspect") setObjectTransformMode("inspect");
   if (!controller || displayMode === "NONE") return setStatus("Não há superfície disponível para marcação.");
   interactionMode = "add";
   measureStart = undefined;
@@ -428,7 +469,7 @@ async function deleteEvidence(): Promise<void> {
 }
 
 async function onCanvasPick(event: PointerEvent): Promise<void> {
-  if (!controller) return;
+  if (!controller || controller.getTransformMode() !== "inspect") return;
   const result = controller.pick(event.clientX, event.clientY);
   if (!result) {
     if (interactionMode === "add" || interactionMode === "measure" || interactionMode === "calibrate") setStatus("Nenhuma superfície atingida. Tente clicar diretamente no objeto.");
@@ -517,10 +558,40 @@ function handleCanvasEvents(): void {
 }
 
 function startMeasure(calibrate = false): void {
+  if (controller && controller.getTransformMode() !== "inspect") setObjectTransformMode("inspect");
   if (!controller || displayMode === "NONE") return setStatus("Não há geometria para medir.");
   interactionMode = calibrate ? "calibrate" : "measure";
   measureStart = undefined;
   setStatus(calibrate ? "Clique em dois pontos de dimensão conhecida para calibrar a escala." : "Clique em dois pontos da superfície para medir a distância.");
+}
+
+function setObjectTransformMode(mode: "inspect" | "translate" | "rotate" | "scale"): void {
+  if (role !== "GM") return setStatus("Apenas o mestre pode transformar o modelo 3D.");
+  if (!controller || displayMode === "NONE") return setStatus("Associe um modelo antes de manipulá-lo.");
+  controller.setTransformMode(mode);
+  root.querySelectorAll<HTMLButtonElement>("[data-transform-mode]").forEach((button) => {
+    button.classList.toggle("is-active", button.dataset.transformMode === mode);
+  });
+  const instructions = {
+    inspect: "Inspecionar: arraste para orbitar a câmera; o modelo não será alterado.",
+    translate: "Mover: arraste as setas X, Y e Z para deslocar o objeto 3D.",
+    rotate: "Rotacionar: arraste os anéis X, Y e Z para girar o objeto livremente em 360°.",
+    scale: "Escalar: arraste as alças X, Y e Z para aumentar/diminuir o modelo por eixo."
+  };
+  setStatus(instructions[mode]);
+  const hint = document.querySelector<HTMLElement>("#viewport-hint");
+  if (hint) hint.textContent = instructions[mode];
+}
+
+async function saveObjectTransform(): Promise<void> {
+  if (role !== "GM" || !controller) return;
+  try {
+    config.modelTransform = controller.getModelTransform();
+    await savePublicConfig(propId!, config);
+    setStatus("Transformação 3D salva no prop. Os jogadores verão a mesma posição, rotação e escala ao abrir.");
+  } catch (error) {
+    setStatus(error instanceof Error ? error.message : "Não foi possível salvar a transformação 3D.");
+  }
 }
 
 async function handleAction(action: string): Promise<void> {
