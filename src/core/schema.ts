@@ -215,6 +215,17 @@ export function isValidHttpsAsset(raw: string): boolean {
   }
 }
 
+/**
+ * Reject common non-model resources before handing a URL to GLTFLoader.
+ * In particular, an extension manifest is JSON, not a GLB/GLTF asset.
+ * Extensionless HTTPS model endpoints remain supported.
+ */
+export function isValidModelAsset(raw: string): boolean {
+  if (!isValidHttpsAsset(raw)) return false;
+  const pathname = new URL(raw).pathname.toLowerCase();
+  return !/\.(?:json|html?|svg|mjs?|js|css|png|jpe?g|webp|gif|pdf)$/i.test(pathname);
+}
+
 export function safeText(value: unknown, maxLength: number): string {
   if (typeof value !== "string") return "";
   return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, maxLength);
