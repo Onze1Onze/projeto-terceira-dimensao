@@ -11,7 +11,7 @@
 7. **Fallback honesto.** Um item IMAGE pode ser carregado como plano 2.5D. Sem asset há estado vazio; uma imagem plana nunca é chamada de modelo 3D.
 8. **Atualização de metadata parcial.** Escritas usam `OBR.scene.items.updateItems` e aplicam mutações sobre o metadata corrente.
 9. **Sincronização de viewers abertos.** Listeners de `OBR.scene.items.onChange` aplicam configuração, evidências e transformações; recarregam controlador apenas quando muda o asset.
-10. **Manifesto de distribuição determinístico.** O build valida o schema Owlbear e converte os quatro campos de recurso do manifesto para URLs HTTPS absolutas sob a mesma base versionada. Os HTMLs gerados pelo Vite preservam paths relativos para seus próprios bundles. A extensão é distribuída por branch versionada do GitHub via jsDelivr, separada da branch móvel `gh-pages`.
+10. **Manifesto de distribuição determinístico.** O build valida o schema Owlbear e converte os quatro campos de recurso do manifesto para URLs HTTPS absolutas sob a mesma base versionada. Os HTMLs gerados pelo Vite preservam paths relativos para seus próprios bundles. A extensão é distribuída por branch versionada do GitHub e tag Git imutável via rawcdn.githack.com. jsDelivr não pode hospedar documentos HTML desta extensão porque entrega `.html` como `text/plain`, fazendo o navegador mostrar o fonte.
 
 ## Toolchain fixada
 
@@ -27,7 +27,7 @@
 Manifest de instalação 1.1.3:
 `https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/manifest.json`
 
-O manifesto é o único endereço que deve ser inserido no fluxo de instalação de extensões Owlbear. Não deve ser inserido no campo de asset 3D. O campo de asset recebe uma URL direta HTTPS para GLB/GLTF. A validação rejeita extensões de documento, script e imagem, mantendo endpoints sem extensão permitidos.
+O manifesto é o único endereço que deve ser inserido no fluxo de instalação de extensões Owlbear. Não deve ser inserido no campo de asset 3D. O campo de asset recebe uma URL direta HTTPS para GLB/GLTF. A validação rejeita extensões de documento, script e imagem, mantendo endpoints sem extensão permitidos. O CI também testa Content-Type HTTP de manifest, index.html, background.html, viewer.html e SVG antes de aprovar a publicação.
 
 A expressão `/project/version/file.js` pertence a um padrão de CDN de scripts (OpenFPCDN/FingerprintJS), não ao formato de instalação Owlbear. O código da extensão não contém essa mensagem nem depende de FingerprintJS/OpenFPCDN.
 
@@ -42,7 +42,7 @@ A expressão `/project/version/file.js` pertence a um padrão de CDN de scripts 
 - Marcadores de evidência não contaminam os bounding boxes.
 - Imagem 2D continua plano 2.5D; transformação volumétrica exige GLB/GLTF.
 
-## Persistência
+## Hospedagem estática e MIME types\n\n- O jsDelivr entrega arquivos HTML com `Content-Type: text/plain`; isso provoca a exibição literal do fonte HTML em iframes e não é um erro de Vite ou de Owlbear.\n- rawcdn.githack.com entrega MIME types apropriados e `Access-Control-Allow-Origin: *` para seus recursos. O manifesto e recursos são fixados na tag `v1.1.4`.\n- O workflow cria a tag apontando para o commit do branch `lente3d-v1.1.4`, e testa as respostas HTTP reais antes de finalizar.\n- Limitação operacional: rawcdn.githack é um CDN comunitário gratuito, sem SLA ou garantia de uptime.\n\n## Persistência
 
 - Namespace: `com.onze1onze.lente3d/prop`.
 - Schema: `1`.
