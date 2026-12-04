@@ -1,5 +1,15 @@
 # Changelog
 
+## 1.1.3
+
+- Corrigida a publicação do manifesto: icon, background_url, action.icon e action.popover são reescritos para URLs HTTPS absolutas dentro da release versionada.
+- Adicionada etapa de build que valida o schema Owlbear e confirma que os recursos declarados existem no diretório dist.
+- Adicionados testes de caminhos relativos, isolamento da release, bloqueio de path traversal e validação do manifesto.
+- O painel administrativo não descarta mais edições não salvas quando a cena atualiza itens não relacionados.
+- URLs JSON/manifest, HTML, scripts e imagens são rejeitadas no campo de modelos GLB/GLTF; o visualizador mostra orientação específica quando recebe um manifesto.
+- Tratamento de erro no salvamento das anotações privadas.
+- Novo ícone SVG original da LENTE 3D e ícone correspondente para o menu contextual.
+
 ## 1.1.2
 
 - Bounds de câmera e de explosão agora ignoram grupos/marcadores de evidência, evitando que hotspots distantes desloquem o centro do modelo.
@@ -30,7 +40,7 @@
 ## 1.0.0 — 2026-12-03
 
 - Primeira implementação do LENTE 3D.
-- Menu contextual nativo `Inspecionar em 3D` para um item da layer `PROP`.
+- Menu contextual nativo Inspecionar em 3D para um item da layer PROP.
 - Modal de inspeção Three.js com GLB/GLTF e fallback 2.5D.
 - Orbit/pan/zoom, presets de câmera, iluminação, wireframe e clipping.
 - Exploded view, visibilidade de meshes e AnimationClips.
