@@ -1,0 +1,406 @@
+import * as THREE from "three";
+import { OrbitControls } from "three/addons/controls/OrbitControls.js";
+import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
+import type { LightingPreset } from "../core/schema";
+import { fitCameraToObject, projectPointToLocal } from "./geometry";
+
+export interface PickResult {
+  kind: "surface" | "hotspot";
+  world: THREE.Vector3;
+  local: [number, number, number];
+  nodeName?: string;
+  hotspotId?: string;
+}
+
+export interface ComponentInfo { id: number; name: string; visible: boolean }
+
+export class SceneController {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene: THREE.Scene;
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera;
+  readonly controls: OrbitControls;
+  readonly canvas: HTMLCanvasElement;
+  readonly root = new THREE.Group();
+  readonly markerRoot = new THREE.Group();
+  readonly raycaster = new THREE.Raycaster();
+  readonly pointer = new THREE.Vector2();
+  readonly keyLight: THREE.DirectionalLight;
+  readonly fillLight: THREE.DirectionalLight;
+  readonly rimLight: THREE.DirectionalLight;
+  readonly ambientLight: THREE.HemisphereLight;
+  private readonly mount: HTMLElement;
+  private readonly resizeObserver: ResizeObserver;
+  private readonly originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
+  private readonly meshPositions = new Map<THREE.Mesh, THREE.Vector3>();
+  private animationFrame = 0;
+  private previousFrame = 0;
+  private mixer?: THREE.AnimationMixer;
+  private clips: THREE.AnimationClip[] = [];
+  private radius = 1;
+  private destroyed = false;
+  private displayWireframe = false;
+  private clippingPlane = new THREE.Plane(new THREE.Vector3(1, 0, 0), 0);
+  private clippingEnabled = false;
+  private localAssetUrl?: string;
+  onContextLost?: () => void;
+
+  constructor(mount: HTMLElement, background = "#191a1b") {
+    this.mount = mount;
+    this.scene = new THREE.Scene();
+    this.scene.background = new THREE.Color(background);
+    this.camera = new THREE.PerspectiveCamera(38, 1, 0.01, 10000);
+    this.camera.position.set(2.8, 2.0, 3.6);
+    this.renderer = new THREE.WebGLRenderer({ antialias: true, alpha: false, preserveDrawingBuffer: true });
+    this.renderer.setPixelRatio(Math.min(window.devicePixelRatio || 1, 1.8));
+    this.renderer.outputColorSpace = THREE.SRGBColorSpace;
+    this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.localClippingEnabled = true;
+    this.canvas = this.renderer.domElement;
+    this.canvas.className = "inspection-canvas";
+    this.canvas.setAttribute("aria-label", "Viewport tridimensional do prop");
+    this.canvas.addEventListener("webglcontextlost", this.handleContextLost, false);
+    this.mount.append(this.canvas);
+
+    this.controls = new OrbitControls(this.camera, this.canvas);
+    this.controls.enableDamping = true;
+    this.controls.dampingFactor = 0.065;
+    this.controls.minDistance = 0.08;
+    this.controls.maxDistance = 500;
+    this.controls.autoRotate = false;
+    this.controls.autoRotateSpeed = 1.1;
+    this.controls.target.set(0, 0, 0);
+
+    this.ambientLight = new THREE.HemisphereLight(0xe2e5eb, 0x292b31, 1.2);
+    this.keyLight = new THREE.DirectionalLight(0xfff0d9, 2.5);
+    this.keyLight.position.set(3, 4, 5);
+    this.fillLight = new THREE.DirectionalLight(0x9baec6, 0.85);
+    this.fillLight.position.set(-4, 1, 2);
+    this.rimLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    this.rimLight.position.set(1, 3, -4);
+    this.scene.add(this.ambientLight, this.keyLight, this.fillLight, this.rimLight);
+    this.scene.add(new THREE.GridHelper(5, 20, 0x3f4144, 0x2a2c2f));
+    this.root.name = "LENTE3D_ROOT";
+    this.markerRoot.name = "LENTE3D_MARKERS";
+    this.root.add(this.markerRoot);
+    this.scene.add(this.root);
+
+    this.resizeObserver = new ResizeObserver(() => this.resize());
+    this.resizeObserver.observe(this.mount);
+    this.resize();
+    this.animate(0);
+  }
+
+  private handleContextLost = (event: Event): void => {
+    event.preventDefault();
+    this.onContextLost?.();
+  };
+
+  private resize(): void {
+    const width = Math.max(1, this.mount.clientWidth);
+    const height = Math.max(1, this.mount.clientHeight);
+    this.renderer.setSize(width, height, false);
+    if (this.camera instanceof THREE.PerspectiveCamera) this.camera.aspect = width / height;
+    else {
+      const aspect = width / height;
+      const span = this.radius * 1.25;
+      this.camera.left = -span * aspect;
+      this.camera.right = span * aspect;
+      this.camera.top = span;
+      this.camera.bottom = -span;
+    }
+    this.camera.updateProjectionMatrix();
+  }
+
+  private animate = (time: number): void => {
+    if (this.destroyed) return;
+    this.animationFrame = requestAnimationFrame(this.animate);
+    const delta = Math.min((time - (this.previousFrame || time)) / 1000, 0.05);
+    this.previousFrame = time;
+    this.controls.update();
+    this.mixer?.update(delta);
+    this.renderer.render(this.scene, this.camera);
+  };
+
+  async loadGLTF(url: string): Promise<{ clips: string[]; meshCount: number }> {
+    this.clearModel();
+    const loader = new GLTFLoader();
+    const gltf = await loader.loadAsync(url);
+    const content = gltf.scene ?? gltf.scenes[0];
+    if (!content) throw new Error("O arquivo GLTF não possui uma cena principal.");
+    content.traverse((object) => {
+      if (object instanceof THREE.Mesh) {
+        object.castShadow = false;
+        object.receiveShadow = false;
+        this.originalMaterials.set(object, object.material);
+        object.material = Array.isArray(object.material)
+          ? object.material.map((material) => material.clone())
+          : object.material.clone();
+      }
+    });
+    this.root.add(content);
+    this.clips = gltf.animations ?? [];
+    if (this.clips.length) this.mixer = new THREE.AnimationMixer(content);
+    const meshes = this.getMeshes();
+    if (!meshes.length) throw new Error("O modelo foi carregado, mas não contém meshes renderizáveis.");
+    this.radius = fitCameraToObject(this.camera, content, this.controls.target);
+    this.controls.minDistance = Math.max(0.01, this.radius * 0.04);
+    this.controls.maxDistance = Math.max(5, this.radius * 80);
+    this.controls.update();
+    this.resize();
+    this.captureBasePositions();
+    return { clips: this.clips.map((clip) => clip.name || "Animação sem nome"), meshCount: meshes.length };
+  }
+
+  async loadImage(url: string): Promise<void> {
+    this.clearModel();
+    const texture = await new THREE.TextureLoader().loadAsync(url);
+    texture.colorSpace = THREE.SRGBColorSpace;
+    const width = texture.image?.naturalWidth || texture.image?.width || 1;
+    const height = texture.image?.naturalHeight || texture.image?.height || 1;
+    const planeWidth = 2.4;
+    const planeHeight = planeWidth * height / Math.max(1, width);
+    const material = new THREE.MeshBasicMaterial({ map: texture, transparent: true, side: THREE.DoubleSide, depthWrite: false });
+    const plane = new THREE.Mesh(new THREE.PlaneGeometry(planeWidth, planeHeight), material);
+    plane.name = "Imagem 2D / plano 2.5D";
+    this.root.add(plane);
+    this.radius = fitCameraToObject(this.camera, plane, this.controls.target);
+    this.controls.update();
+    this.resize();
+  }
+
+  private clearMarkers(): void {
+    for (const child of [...this.markerRoot.children]) {
+      this.markerRoot.remove(child);
+      child.traverse((object) => {
+        if (!(object instanceof THREE.Mesh)) return;
+        object.geometry.dispose();
+        const materials = Array.isArray(object.material) ? object.material : [object.material];
+        for (const material of materials) material.dispose();
+      });
+    }
+  }
+
+  private clearModel(): void {
+    this.pauseAnimation();
+    for (const child of [...this.root.children]) {
+      if (child === this.markerRoot) continue;
+      this.root.remove(child);
+      child.traverse((object) => {
+        if (object instanceof THREE.Mesh) {
+          object.geometry?.dispose();
+          const materials = Array.isArray(object.material) ? object.material : [object.material];
+          for (const material of materials) {
+            for (const value of Object.values(material)) {
+              if (value instanceof THREE.Texture) value.dispose();
+            }
+            material.dispose();
+          }
+        }
+      });
+    }
+    this.clearMarkers();
+    this.originalMaterials.clear();
+    this.meshPositions.clear();
+    this.mixer?.stopAllAction();
+    this.mixer = undefined;
+    this.clips = [];
+  }
+
+  private getMeshes(): THREE.Mesh[] {
+    const meshes: THREE.Mesh[] = [];
+    this.root.traverse((object) => {
+      if (object instanceof THREE.Mesh && !object.userData.lenteMarker) meshes.push(object);
+    });
+    return meshes;
+  }
+
+  private captureBasePositions(): void {
+    this.meshPositions.clear();
+    for (const mesh of this.getMeshes()) this.meshPositions.set(mesh, mesh.position.clone());
+  }
+
+  setHotspots(hotspots: Array<{ id: string; position: [number, number, number]; color: string }>): void {
+    this.clearMarkers();
+    for (const hotspot of hotspots) {
+      const marker = new THREE.Mesh(
+        new THREE.SphereGeometry(Math.max(this.radius * 0.018, 0.012), 12, 10),
+        new THREE.MeshBasicMaterial({ color: hotspot.color || "#d5a75e", depthTest: false })
+      );
+      marker.position.set(...hotspot.position);
+      marker.renderOrder = 1000;
+      marker.userData.lenteMarker = true;
+      marker.userData.hotspotId = hotspot.id;
+      this.markerRoot.add(marker);
+    }
+  }
+
+  pick(clientX: number, clientY: number): PickResult | undefined {
+    const rect = this.canvas.getBoundingClientRect();
+    this.pointer.set(((clientX - rect.left) / rect.width) * 2 - 1, -((clientY - rect.top) / rect.height) * 2 + 1);
+    this.raycaster.setFromCamera(this.pointer, this.camera);
+    const markers = this.raycaster.intersectObjects(this.markerRoot.children, true);
+    if (markers.length) {
+      const marker = markers[0].object;
+      const id = marker.userData.hotspotId as string | undefined;
+      if (id) return { kind: "hotspot", world: markers[0].point.clone(), local: projectPointToLocal(this.root, markers[0].point), hotspotId: id };
+    }
+    const surfaces = this.raycaster.intersectObjects(this.root.children.filter((child) => child !== this.markerRoot), true);
+    const hit = surfaces.find((entry) => entry.object instanceof THREE.Mesh && !entry.object.userData.lenteMarker);
+    if (!hit) return undefined;
+    return {
+      kind: "surface",
+      world: hit.point.clone(),
+      local: projectPointToLocal(this.root, hit.point),
+      nodeName: hit.object.name || "Mesh sem nome"
+    };
+  }
+
+  setLighting(preset: LightingPreset): void {
+    const presets: Record<LightingPreset, [number, number, number, number]> = {
+      neutral: [1.2, 2.5, 0.85, 1.4],
+      cool: [0.85, 1.5, 1.65, 0.9],
+      warm: [0.8, 2.6, 0.55, 0.7],
+      raking: [0.55, 3.4, 0.25, 1.8],
+      contrast: [0.35, 3.7, 0.05, 2.1]
+    };
+    const [ambient, key, fill, rim] = presets[preset];
+    this.ambientLight.intensity = ambient;
+    this.keyLight.intensity = key;
+    this.fillLight.intensity = fill;
+    this.rimLight.intensity = rim;
+  }
+
+  setAutoRotate(enabled: boolean): void { this.controls.autoRotate = enabled; }
+
+  setProjection(projection: "perspective" | "orthographic"): void {
+    const position = this.camera.position.clone();
+    const target = this.controls.target.clone();
+    const current = this.camera;
+    if ((projection === "orthographic") === (current instanceof THREE.OrthographicCamera)) return;
+    const width = this.mount.clientWidth || 1;
+    const height = this.mount.clientHeight || 1;
+    if (projection === "orthographic") {
+      const aspect = width / height;
+      const span = this.radius * 1.25;
+      const next = new THREE.OrthographicCamera(-span * aspect, span * aspect, span, -span, 0.001, Math.max(1000, this.radius * 100));
+      next.position.copy(position);
+      next.lookAt(target);
+      (this.controls as any).object = next;
+      this.camera = next;
+    } else {
+      const next = new THREE.PerspectiveCamera(38, width / height, 0.001, Math.max(1000, this.radius * 100));
+      next.position.copy(position);
+      next.lookAt(target);
+      (this.controls as any).object = next;
+      this.camera = next;
+    }
+    this.controls.target.copy(target);
+    this.controls.update();
+  }
+
+  cameraPreset(view: "front" | "back" | "left" | "right" | "top" | "bottom"): void {
+    const target = this.controls.target.clone();
+    const distance = Math.max(this.radius * 3.2, 0.2);
+    const vectors: Record<typeof view, THREE.Vector3> = {
+      front: new THREE.Vector3(0, 0, 1), back: new THREE.Vector3(0, 0, -1),
+      left: new THREE.Vector3(-1, 0, 0), right: new THREE.Vector3(1, 0, 0),
+      top: new THREE.Vector3(0, 1, 0), bottom: new THREE.Vector3(0, -1, 0)
+    };
+    this.camera.position.copy(target).add(vectors[view].multiplyScalar(distance));
+    this.controls.target.copy(target);
+    this.controls.update();
+  }
+
+  resetCamera(): void { this.radius = Math.max(this.radius, 0.01); fitCameraToObject(this.camera, this.root, this.controls.target); this.controls.update(); }
+
+  setWireframe(enabled: boolean): void {
+    this.displayWireframe = enabled;
+    for (const mesh of this.getMeshes()) {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) {
+        if ("wireframe" in material) (material as THREE.Material & { wireframe: boolean }).wireframe = enabled;
+      }
+    }
+  }
+
+  setCutaway(enabled: boolean, offset: number): void {
+    this.clippingEnabled = enabled;
+    this.clippingPlane.constant = offset * this.radius;
+    for (const mesh of this.getMeshes()) {
+      const materials = Array.isArray(mesh.material) ? mesh.material : [mesh.material];
+      for (const material of materials) material.clippingPlanes = enabled ? [this.clippingPlane] : [];
+      for (const material of materials) material.clipShadows = enabled;
+    }
+  }
+
+  setExploded(amount: number): void {
+    if (!this.meshPositions.size) this.captureBasePositions();
+    const bounds = new THREE.Box3().setFromObject(this.root);
+    const center = bounds.getCenter(new THREE.Vector3());
+    const centerLocal = this.root.worldToLocal(center.clone());
+    for (const [mesh, original] of this.meshPositions) {
+      mesh.updateWorldMatrix(true, false);
+      const sphere = mesh.geometry.boundingSphere ?? (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere);
+      if (!sphere) continue;
+      const worldCenter = sphere.center.clone().applyMatrix4(mesh.matrixWorld);
+      const localCenter = this.root.worldToLocal(worldCenter);
+      const direction = localCenter.sub(centerLocal).normalize();
+      mesh.position.copy(original).add(direction.multiplyScalar(amount * this.radius * 0.55));
+    }
+  }
+
+  getComponents(): ComponentInfo[] {
+    return this.getMeshes().map((mesh, index) => ({ id: index, name: mesh.name || `Componente ${index + 1}`, visible: mesh.visible }));
+  }
+
+  setComponentVisibility(index: number, visible: boolean): void {
+    const mesh = this.getMeshes()[index];
+    if (mesh) mesh.visible = visible;
+  }
+
+  getAnimations(): string[] { return this.clips.map((clip) => clip.name || "Animação sem nome"); }
+  playAnimation(index: number, speed: number): void {
+    if (!this.mixer || !this.clips[index]) return;
+    this.mixer.stopAllAction();
+    const action = this.mixer.clipAction(this.clips[index]);
+    action.timeScale = speed;
+    action.play();
+  }
+  pauseAnimation(): void { this.mixer?.stopAllAction(); }
+
+  setExposure(value: number): void { this.renderer.toneMappingExposure = THREE.MathUtils.clamp(value, 0.2, 3); }
+  setBackground(color: string): void { this.scene.background = new THREE.Color(color); }
+
+  getCameraState(): { position: [number, number, number]; target: [number, number, number]; projection: "perspective" | "orthographic" } {
+    return {
+      position: [this.camera.position.x, this.camera.position.y, this.camera.position.z],
+      target: [this.controls.target.x, this.controls.target.y, this.controls.target.z],
+      projection: this.camera instanceof THREE.OrthographicCamera ? "orthographic" : "perspective"
+    };
+  }
+
+  applyCameraState(state: { position: [number, number, number]; target: [number, number, number]; projection: "perspective" | "orthographic" }): void {
+    this.setProjection(state.projection);
+    this.camera.position.set(...state.position);
+    this.controls.target.set(...state.target);
+    this.controls.update();
+  }
+
+  screenshot(): string { return this.renderer.domElement.toDataURL("image/png"); }
+
+  dispose(): void {
+    if (this.destroyed) return;
+    this.destroyed = true;
+    cancelAnimationFrame(this.animationFrame);
+    this.resizeObserver.disconnect();
+    this.controls.dispose();
+    this.canvas.removeEventListener("webglcontextlost", this.handleContextLost);
+    this.clearModel();
+    this.renderer.dispose();
+    this.canvas.remove();
+    if (this.localAssetUrl) URL.revokeObjectURL(this.localAssetUrl);
+  }
+
+  setLocalAssetUrl(url: string): void { this.localAssetUrl = url; }
+}

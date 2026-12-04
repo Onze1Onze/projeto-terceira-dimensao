@@ -1,0 +1,35 @@
+import { describe, expect, it } from "vitest";
+import { defaultPublicConfig, isValidHttpsAsset, readPublicConfig, ITEM_METADATA_KEY } from "../src/core/schema";
+
+describe("public prop schema", () => {
+  it("provides safe defaults for an unconfigured prop", () => {
+    const config = readPublicConfig({});
+    expect(config.schemaVersion).toBe(1);
+    expect(config.asset.source).toBe("none");
+    expect(config.publicHotspots).toEqual([]);
+    expect(config.sharingPolicy.allowPlayerInspection).toBe(true);
+  });
+
+  it("preserves only valid published hotspots", () => {
+    const config = defaultPublicConfig();
+    const raw = {
+      [ITEM_METADATA_KEY]: {
+        ...config,
+        publicHotspots: [
+          { id: "safe", position: [0, 1, 2], title: "Pista", description: "Pública", status: "revealed" },
+          { id: "invalid", position: [0, "x", 2], title: "Pista", description: "", status: "revealed" },
+          { id: "draft", position: [0, 0, 0], title: "Segredo", description: "", status: "draft" }
+        ]
+      }
+    };
+    expect(readPublicConfig(raw).publicHotspots).toHaveLength(1);
+    expect(readPublicConfig(raw).publicHotspots[0].id).toBe("safe");
+  });
+
+  it("accepts only public HTTPS asset URLs", () => {
+    expect(isValidHttpsAsset("https://cdn.example.com/prop.glb")).toBe(true);
+    expect(isValidHttpsAsset("http://cdn.example.com/prop.glb")).toBe(false);
+    expect(isValidHttpsAsset("https://user:pass@example.com/prop.glb")).toBe(false);
+    expect(isValidHttpsAsset("not a url")).toBe(false);
+  });
+});

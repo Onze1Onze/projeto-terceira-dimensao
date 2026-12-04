@@ -1,3 +1,115 @@
 # LENTE 3D — Owlbear Rodeo Extension
 
-Extensão investigativa para inspecionar props da layer PROP em um visualizador Three.js. Consulte a documentação e o restante do código deste repositório.
+Extensão investigativa para Owlbear Rodeo 2.x. Seleciona um prop existente na cena 2D, abre o comando nativo **Inspecionar em 3D** e apresenta um visualizador Three.js com associação de GLB/GLTF, fallback planar 2.5D, inspeção de componentes, marcadores de evidência e publicação controlada de pistas.
+
+## Estado da implementação
+
+| Subsistema | Estado |
+|---|---|
+| `OBR.contextMenu.create` para seleção única da layer `PROP` | Implementado |
+| `OBR.modal.open` fullscreen com `propId` | Implementado |
+| Resolver de asset por metadado do item | Implementado |
+| GLB / GLTF via `GLTFLoader` | Implementado; exige CORS quando remoto |
+| Imagem do prop em modo 2.5D explícito | Implementado |
+| Orbit, pan, zoom, vistas, projeção, auto-rotação | Implementado |
+| Iluminação, exposição, wireframe e plano de corte | Implementado |
+| Exploded view e visibilidade de meshes | Implementado |
+| Reprodução de AnimationClips GLTF | Implementado quando o modelo fornece clips |
+| Hotspots em coordenadas locais do modelo | Implementado |
+| Rascunhos e notas privadas do mestre em IndexedDB local | Implementado |
+| Publicação/ocultação de evidências em metadata do prop | Implementado |
+| Medição de distância e calibração manual | Implementado |
+| Captura PNG e relatório Markdown público | Implementado |
+| Broadcast transitório de perspectiva | Implementado |
+| Deploy automático para GitHub Pages | Workflow incluído; requer habilitar Pages com fonte GitHub Actions |
+
+Alguns recursos avançados do prompt mestre não fazem parte desta primeira entrega: decoders Draco/Meshopt/KTX2, visualização de normais/UV, shader térmico/UV, anexos multimídia, histórico de revisão de configuração, autenticação/backend de storage e testes automatizados dentro de uma sala Owlbear real. Não existe conversão automática de imagem 2D para malha 3D.
+
+## Requisitos
+
+- Node.js 20 ou 22 e npm.
+- Owlbear Rodeo 2.x.
+- Hospedagem HTTPS estática para instalação multiplayer.
+- Modelos remotos em `.glb` ou `.gltf` servidos por HTTPS com CORS permitindo a origem da extensão.
+
+## Desenvolvimento local
+
+```sh
+npm install
+npm run dev
+```
+
+Acesse a página do manifest no servidor local em `http://localhost:5173/manifest.json` e adicione esse endereço ao perfil de extensões do Owlbear Rodeo. Ative a extensão na sala de teste. O painel de associação fica no botão da extensão; a inspeção real parte da seleção de um único item `PROP` e do menu contextual nativo.
+
+## Build e testes
+
+```sh
+npm run typecheck
+npm test
+npm run build
+npm run preview
+```
+
+O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone são copiados de `public/`. A build usa caminhos relativos para poder ser publicada em GitHub Pages sob o nome do repositório.
+
+## Publicação no GitHub Pages
+
+O workflow `.github/workflows/deploy.yml` constrói e publica `dist/` em cada push para `main`.
+
+1. Abra `Settings → Pages` no repositório.
+2. Em **Build and deployment**, selecione **Deploy from a branch / GitHub Actions** ou, conforme a interface atual, escolha **GitHub Actions** como fonte.
+3. Aguarde o workflow `Deploy LENTE 3D to GitHub Pages` concluir sem erros.
+4. A URL esperada do manifest é `https://onze1onze.github.io/projeto-terceira-dimensao/manifest.json`.
+5. Cadastre essa URL no perfil Owlbear e habilite a extensão na sala.
+
+O endereço só estará ativo depois que Pages estiver habilitado e o primeiro deploy concluir. Se o nome de usuário ou o slug do repositório mudar, ajuste o endereço.
+
+## Associação de modelos
+
+No Owlbear, abra o popover **Configurar LENTE 3D**. Selecione o prop e use uma das opções:
+
+- **URL HTTPS**: opção compartilhável. O host deve permitir requisições CORS dos clientes da sala. O carregador GLTF resolve texturas relativas conforme a URL original.
+- **Preview local**: aceita arquivo GLB/GLTF de até 100 MB e guarda o `Blob` no IndexedDB do navegador do mestre. O preview é exclusivo desse navegador/dispositivo. Um `.gltf` que dependa de `.bin` ou texturas externas pode falhar porque o seletor local guarda um único arquivo; para preview autocontido prefira GLB.
+- **Imagem 2D**: quando não existe modelo 3D válido, um item `IMAGE` pode ser apresentado em modo 2.5D planar. O sistema não inventa faces, profundidade ou geometria.
+
+Não use `OBR.assets.uploadImages` como storage de GLB. O vínculo remoto fica no metadata namespaced do próprio prop.
+
+## Dados e privacidade
+
+Namespace: `com.onze1onze.lente3d`.
+
+- `item.metadata["com.onze1onze.lente3d/prop"]`: configuração pública, referência do asset, política de acesso e evidências já reveladas. Como o metadata do item é compartilhado pela cena, nunca grave segredos nessa estrutura.
+- IndexedDB `lente3d-private-v1`: rascunhos, notas privadas, tags e arquivo local de preview. É local ao navegador/dispositivo do mestre e não sincroniza entre dispositivos.
+- `OBR.broadcast` usa o canal namespaced para enviar somente estado transitório da câmera; nunca envia modelos ou notas.
+
+A publicação de vestígios copia somente título, categoria, descrição e coordenadas para metadata público. A nota privada fica no banco local. O relatório exportado inclui apenas evidências públicas.
+
+## Compatibilidade e diagnóstico
+
+- O menu usa um filtro `max: 1` e `layer === PROP`. O callback revalida a seleção e o item pelo ID antes de abrir o modal.
+- O visualizador volta a buscar o item pela API de scene items. Alterações e remoção do item são observadas durante a sessão.
+- GLB/GLTF remoto depende de CORS e de todos os recursos externos estarem acessíveis.
+- O upload local é preview local, não storage compartilhado.
+- O modo de imagem é explicitamente identificado como 2.5D.
+- Para investigar erros, consulte o console do iframe do background/admin/viewer e o diagnóstico de asset mostrado sob o viewport.
+
+## Estrutura
+
+```text
+public/
+  manifest.json
+  icons (SVG)
+  models/
+src/
+  admin.ts
+  background.ts
+  viewer.ts
+  core/       schema, SDK adapter, IndexedDB privado
+  three/      geometria e controlador WebGL/GLTF
+  styles/
+tests/
+```
+
+## Licença
+
+Código original do projeto LENTE 3D. As dependências mantêm suas próprias licenças.

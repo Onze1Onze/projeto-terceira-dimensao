@@ -1,0 +1,208 @@
+export const EXTENSION_ID = "com.onze1onze.lente3d";
+export const ITEM_METADATA_KEY = `${EXTENSION_ID}/prop`;
+export const BROADCAST_CHANNEL = `${EXTENSION_ID}/sync`;
+export const SCHEMA_VERSION = 1;
+
+export type AssetSource = "url" | "bundled" | "local" | "image" | "none";
+export type LightingPreset = "neutral" | "cool" | "warm" | "raking" | "contrast";
+export type HotspotStatus = "draft" | "hidden" | "revealed" | "collected" | "archived";
+export type EvidenceCategory =
+  | "fingerprint" | "blood" | "fiber" | "hair" | "residue" | "impact"
+  | "cut" | "scratch" | "fragment" | "transfer" | "inscription"
+  | "serial" | "compartment" | "mechanism" | "contamination" | "custom";
+
+export interface AssetReference {
+  source: AssetSource;
+  uri?: string;
+  label?: string;
+  revision?: string;
+}
+
+export interface PublicHotspot {
+  id: string;
+  position: [number, number, number];
+  nodeName?: string;
+  category: EvidenceCategory;
+  title: string;
+  description: string;
+  status: "revealed" | "collected";
+  color: string;
+  createdAt: number;
+  author: string;
+}
+
+export interface PublicPropConfig {
+  schemaVersion: number;
+  assetRevision: number;
+  investigativeName: string;
+  description: string;
+  asset: AssetReference;
+  sharingPolicy: {
+    allowPlayerInspection: boolean;
+    allowPlayerAnnotations: boolean;
+    allowPlayerCameraControl: boolean;
+  };
+  viewerDefaults: {
+    autoRotate: boolean;
+    lighting: LightingPreset;
+    background: string;
+    projection: "perspective" | "orthographic";
+  };
+  calibrationCmPerUnit?: number;
+  publicHotspots: PublicHotspot[];
+}
+
+export interface PrivateHotspot {
+  id: string;
+  position: [number, number, number];
+  nodeName?: string;
+  category: EvidenceCategory;
+  title: string;
+  description: string;
+  privateNote: string;
+  status: HotspotStatus;
+  color: string;
+  createdAt: number;
+  updatedAt: number;
+  author: string;
+}
+
+export interface PrivatePropData {
+  schemaVersion: number;
+  notes: string;
+  tags: string[];
+  hotspots: PrivateHotspot[];
+  updatedAt: number;
+}
+
+export const CATEGORY_LABELS: Record<EvidenceCategory, string> = {
+  fingerprint: "Impressão digital", blood: "Sangue / fluido", fiber: "Fibra",
+  hair: "Cabelo / pelo", residue: "Resíduo", impact: "Marca de impacto",
+  cut: "Corte / rasgo", scratch: "Arranhão", fragment: "Fragmento",
+  transfer: "Material transferido", inscription: "Inscrição", serial: "Número de série",
+  compartment: "Compartimento oculto", mechanism: "Mecanismo", contamination: "Contaminação",
+  custom: "Personalizada"
+};
+
+export function defaultPublicConfig(): PublicPropConfig {
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    assetRevision: 1,
+    investigativeName: "",
+    description: "",
+    asset: { source: "none" },
+    sharingPolicy: {
+      allowPlayerInspection: true,
+      allowPlayerAnnotations: false,
+      allowPlayerCameraControl: false
+    },
+    viewerDefaults: {
+      autoRotate: false,
+      lighting: "neutral",
+      background: "#191a1b",
+      projection: "perspective"
+    },
+    publicHotspots: []
+  };
+}
+
+export function readPublicConfig(metadata: unknown): PublicPropConfig {
+  if (!metadata || typeof metadata !== "object") return defaultPublicConfig();
+  const raw = (metadata as Record<string, unknown>)[ITEM_METADATA_KEY];
+  if (!raw || typeof raw !== "object") return defaultPublicConfig();
+  const value = raw as Partial<PublicPropConfig>;
+  const fallback = defaultPublicConfig();
+  const asset = value.asset && typeof value.asset === "object" ? value.asset : fallback.asset;
+  const source = ["url", "bundled", "local", "image", "none"].includes(String(asset.source))
+    ? asset.source as AssetSource : "none";
+  const policy = value.sharingPolicy ?? fallback.sharingPolicy;
+  const viewer = value.viewerDefaults ?? fallback.viewerDefaults;
+  const allowedLighting: LightingPreset[] = ["neutral", "cool", "warm", "raking", "contrast"];
+  const hotspots = Array.isArray(value.publicHotspots)
+    ? value.publicHotspots.filter(isValidPublicHotspot).map(sanitizePublicHotspot)
+    : [];
+  return {
+    schemaVersion: SCHEMA_VERSION,
+    assetRevision: finiteNumber(value.assetRevision, 1),
+    investigativeName: safeText(value.investigativeName, 120),
+    description: safeText(value.description, 4000),
+    asset: {
+      source,
+      uri: typeof asset.uri === "string" ? asset.uri : undefined,
+      label: safeText(asset.label, 160),
+      revision: typeof asset.revision === "string" ? asset.revision : undefined
+    },
+    sharingPolicy: {
+      allowPlayerInspection: policy.allowPlayerInspection !== false,
+      allowPlayerAnnotations: policy.allowPlayerAnnotations === true,
+      allowPlayerCameraControl: policy.allowPlayerCameraControl === true
+    },
+    viewerDefaults: {
+      autoRotate: viewer.autoRotate === true,
+      lighting: allowedLighting.includes(viewer.lighting as LightingPreset)
+        ? viewer.lighting as LightingPreset : "neutral",
+      background: /^#[0-9a-f]{6}$/i.test(String(viewer.background)) ? String(viewer.background) : "#191a1b",
+      projection: viewer.projection === "orthographic" ? "orthographic" : "perspective"
+    },
+    calibrationCmPerUnit: finitePositive(value.calibrationCmPerUnit) ? value.calibrationCmPerUnit : undefined,
+    publicHotspots: hotspots
+  };
+}
+
+const KNOWN_CATEGORIES: EvidenceCategory[] = [
+  "fingerprint", "blood", "fiber", "hair", "residue", "impact", "cut", "scratch",
+  "fragment", "transfer", "inscription", "serial", "compartment", "mechanism", "contamination", "custom"
+];
+
+export function isValidPublicHotspot(value: unknown): value is PublicHotspot {
+  if (!value || typeof value !== "object") return false;
+  const h = value as Partial<PublicHotspot>;
+  return typeof h.id === "string" && h.id.length > 0 && h.id.length <= 100 &&
+    Array.isArray(h.position) && h.position.length === 3 && h.position.every((entry) => typeof entry === "number" && Number.isFinite(entry)) &&
+    typeof h.title === "string" && typeof h.description === "string" &&
+    typeof h.category === "string" && KNOWN_CATEGORIES.includes(h.category as EvidenceCategory) &&
+    typeof h.color === "string" && /^#[0-9a-f]{6}$/i.test(h.color) &&
+    typeof h.author === "string" && Number.isFinite(h.createdAt) &&
+    (h.status === "revealed" || h.status === "collected");
+}
+
+function sanitizePublicHotspot(value: PublicHotspot): PublicHotspot {
+  return {
+    id: safeText(value.id, 100),
+    position: [value.position[0], value.position[1], value.position[2]],
+    nodeName: safeText(value.nodeName, 160),
+    category: value.category,
+    title: safeText(value.title, 120),
+    description: safeText(value.description, 3000),
+    status: value.status,
+    color: value.color,
+    createdAt: Number.isFinite(value.createdAt) ? value.createdAt : Date.now(),
+    author: safeText(value.author, 120)
+  };
+}
+
+export function isValidHttpsAsset(raw: string): boolean {
+  try {
+    const url = new URL(raw);
+    return url.protocol === "https:" && Boolean(url.hostname) && url.username === "" && url.password === "";
+  } catch {
+    return false;
+  }
+}
+
+export function safeText(value: unknown, maxLength: number): string {
+  if (typeof value !== "string") return "";
+  return value.replace(/[\u0000-\u0008\u000B\u000C\u000E-\u001F]/g, "").slice(0, maxLength);
+}
+
+function finiteNumber(value: unknown, fallback: number): number {
+  return typeof value === "number" && Number.isFinite(value) ? value : fallback;
+}
+
+function finitePositive(value: unknown): value is number {
+  return typeof value === "number" && Number.isFinite(value) && value > 0;
+}
+
+export function defaultPrivateData(): PrivatePropData {
+  return { schemaVersion: SCHEMA_VERSION, notes: "", tags: [], hotspots: [], updatedAt: Date.now() };
+}

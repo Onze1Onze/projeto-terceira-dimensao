@@ -1,0 +1,16 @@
+{
+  "name": "LENTE 3D",
+  "version": "1.0.0",
+  "manifest_version": 1,
+  "description": "Inspeção forense de props em 3D, com evidências, anotações e controle do mestre.",
+  "author": "Onze1Onze",
+  "icon": "./lente3d.svg",
+  "background_url": "./background.html",
+  "action": {
+    "title": "Configurar LENTE 3D",
+    "icon": "./lente3d.svg",
+    "popover": "./index.html",
+    "width": 440,
+    "height": 640
+  }
+}

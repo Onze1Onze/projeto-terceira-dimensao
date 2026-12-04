@@ -1,0 +1,48 @@
+import * as THREE from "three";
+
+export function fitCameraToObject(
+  camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
+  object: THREE.Object3D,
+  controlsTarget: THREE.Vector3
+): number {
+  const bounds = new THREE.Box3().setFromObject(object);
+  if (bounds.isEmpty()) throw new Error("O modelo não contém geometria renderizável.");
+  const sphere = bounds.getBoundingSphere(new THREE.Sphere());
+  const radius = Math.max(sphere.radius, 0.001);
+  controlsTarget.copy(sphere.center);
+  if (camera instanceof THREE.PerspectiveCamera) {
+    const fov = THREE.MathUtils.degToRad(camera.fov);
+    const distance = (radius / Math.sin(fov / 2)) * 1.15;
+    camera.position.copy(sphere.center).add(new THREE.Vector3(1, 0.72, 1).normalize().multiplyScalar(distance));
+    camera.near = Math.max(distance / 1000, 0.001);
+    camera.far = Math.max(distance * 100, 1000);
+  } else {
+    const maxDim = Math.max(bounds.getSize(new THREE.Vector3()).x, bounds.getSize(new THREE.Vector3()).y, bounds.getSize(new THREE.Vector3()).z);
+    camera.left = -maxDim;
+    camera.right = maxDim;
+    camera.top = maxDim;
+    camera.bottom = -maxDim;
+    camera.position.copy(sphere.center).add(new THREE.Vector3(1, 0.72, 1).normalize().multiplyScalar(radius * 3));
+    camera.near = 0.001;
+    camera.far = Math.max(radius * 100, 1000);
+    camera.updateProjectionMatrix();
+  }
+  camera.lookAt(sphere.center);
+  camera.updateProjectionMatrix();
+  return radius;
+}
+
+export function projectPointToLocal(root: THREE.Object3D, worldPoint: THREE.Vector3): [number, number, number] {
+  root.updateMatrixWorld(true);
+  const point = root.worldToLocal(worldPoint.clone());
+  return [point.x, point.y, point.z];
+}
+
+export function restoreLocalPoint(root: THREE.Object3D, point: [number, number, number]): THREE.Vector3 {
+  root.updateMatrixWorld(true);
+  return root.localToWorld(new THREE.Vector3(point[0], point[1], point[2]));
+}
+
+export function isFinitePoint(point: unknown): point is [number, number, number] {
+  return Array.isArray(point) && point.length === 3 && point.every((value) => typeof value === "number" && Number.isFinite(value));
+}
