@@ -1,11 +1,26 @@
 import * as THREE from "three";
 
+export function getObjectBounds(object: THREE.Object3D): THREE.Box3 {
+  object.updateWorldMatrix(true, true);
+  const bounds = new THREE.Box3();
+  const visit = (node: THREE.Object3D, ancestorsVisible: boolean): void => {
+    if (!ancestorsVisible || node.userData.lenteMarkerRoot || node.userData.lenteMarker) return;
+    if (node instanceof THREE.Mesh) {
+      bounds.union(new THREE.Box3().setFromObject(node));
+      return;
+    }
+    for (const child of node.children) visit(child, ancestorsVisible && child.visible);
+  };
+  visit(object, object.visible);
+  return bounds;
+}
+
 export function fitCameraToObject(
   camera: THREE.PerspectiveCamera | THREE.OrthographicCamera,
   object: THREE.Object3D,
   controlsTarget: THREE.Vector3
 ): number {
-  const bounds = new THREE.Box3().setFromObject(object);
+  const bounds = getObjectBounds(object);
   if (bounds.isEmpty()) throw new Error("O modelo não contém geometria renderizável.");
   const sphere = bounds.getBoundingSphere(new THREE.Sphere());
   const radius = Math.max(sphere.radius, 0.001);
@@ -54,14 +69,12 @@ export function isFinitePoint(point: unknown): point is [number, number, number]
  */
 export function preserveCameraOffsetWhenObjectMoves(
   camera: THREE.Camera,
-  object: THREE.Object3D,
+  previousObjectPosition: THREE.Vector3,
+  nextObjectPosition: THREE.Vector3,
   controlsTarget: THREE.Vector3
 ): void {
-  object.updateWorldMatrix(true, true);
-  const bounds = new THREE.Box3().setFromObject(object);
-  if (bounds.isEmpty()) return;
-  const nextTarget = bounds.getCenter(new THREE.Vector3());
-  const delta = nextTarget.sub(controlsTarget);
+  const delta = nextObjectPosition.clone().sub(previousObjectPosition);
+  if (delta.lengthSq() === 0) return;
   camera.position.add(delta);
   controlsTarget.add(delta);
   camera.updateMatrixWorld(true);

@@ -1,5 +1,10 @@
 # Changelog
 
+## 1.1.2
+
+- Bounds de câmera e de explosão agora ignoram grupos/marcadores de evidência, evitando que hotspots distantes desloquem o centro do modelo.
+- Adicionados testes de regressão para bounding boxes com marcadores fora do modelo.
+
 ## 1.1.1
 
 - Corrigido teste de validação de hotspots para fornecer todos os campos obrigatórios do schema.

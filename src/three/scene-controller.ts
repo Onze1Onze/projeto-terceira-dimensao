@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { LightingPreset, ModelTransform } from "../core/schema";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { fitCameraToObject, projectPointToLocal, preserveCameraOffsetWhenObjectMoves } from "./geometry";
+import { fitCameraToObject, getObjectBounds, projectPointToLocal, preserveCameraOffsetWhenObjectMoves } from "./geometry";
 
 export interface PickResult {
   kind: "surface" | "hotspot";
@@ -126,6 +126,7 @@ export class SceneController {
     this.root.name = "LENTE3D_ROOT";
     this.manipulationRoot.name = "LENTE3D_OBJECT_TRANSFORM";
     this.markerRoot.name = "LENTE3D_MARKERS";
+    this.markerRoot.userData.lenteMarkerRoot = true;
     this.root.add(this.markerRoot);
     this.manipulationRoot.add(this.root);
     this.scene.add(this.manipulationRoot);
@@ -352,6 +353,7 @@ export class SceneController {
     };
   }
   setModelTransform(transform: ModelTransform): void {
+    const previousPosition = this.manipulationRoot.getWorldPosition(new THREE.Vector3());
     this.manipulationRoot.position.set(...transform.position);
     this.manipulationRoot.rotation.set(
       THREE.MathUtils.degToRad(transform.rotationDeg[0]),
@@ -361,8 +363,8 @@ export class SceneController {
     );
     this.manipulationRoot.scale.set(...transform.scale);
     this.manipulationRoot.updateMatrixWorld(true);
-    this.manipulationRoot.updateMatrixWorld(true);
-    preserveCameraOffsetWhenObjectMoves(this.camera, this.root, this.controls.target);
+    const nextPosition = this.manipulationRoot.getWorldPosition(new THREE.Vector3());
+    preserveCameraOffsetWhenObjectMoves(this.camera, previousPosition, nextPosition, this.controls.target);
     this.transformControls.getHelper().updateMatrixWorld(true);
   }
   resetModelTransform(): void {
@@ -464,7 +466,7 @@ export class SceneController {
     if (!this.meshPositions.size) this.captureBasePositions();
     const safeAmount = THREE.MathUtils.clamp(amount, 0, 1);
     this.root.updateWorldMatrix(true, true);
-    const bounds = new THREE.Box3().setFromObject(this.root);
+    const bounds = getObjectBounds(this.root);
     if (bounds.isEmpty()) return;
     const centerWorld = bounds.getCenter(new THREE.Vector3());
     const centerLocal = this.root.worldToLocal(centerWorld.clone());

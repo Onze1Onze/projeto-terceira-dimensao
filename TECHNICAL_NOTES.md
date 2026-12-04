@@ -72,3 +72,5 @@ As versões diretas são exatas no `package.json`. Não há `package-lock.json` 
 - Por causa da indisponibilidade do registry, `npm run typecheck`, `npm test` e `npm run build` não puderam ser executados aqui. O workflow do GitHub repetirá essas etapas num runner com acesso ao npm.
 - Não foi possível instalar a extensão numa sala Owlbear real neste ambiente. Menu contextual, comportamento multiplayer e renderização dentro do iframe ainda precisam de validação manual.
 - O `package-lock.json` ainda não está versionado. As versões diretas em `package.json` são exatas; o runner executa `npm install`. A auditoria de dependências agora é impressa no log do CI para facilitar a identificação de advisories transitivos.
+
+- Os limites geométricos usados para enquadramento, preservação de câmera e explosão ignoram grupos de marcadores e meshes de evidência.
