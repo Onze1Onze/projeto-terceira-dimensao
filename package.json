@@ -13,12 +13,15 @@
   },
   "dependencies": {
     "@owlbear-rodeo/sdk": "2.3.0",
-    "three": "0.180.0"
+    "three": "0.187.0"
   },
   "devDependencies": {
-    "@types/three": "0.180.0",
+    "@types/three": "0.187.0",
     "typescript": "5.9.3",
-    "vite": "6.3.5",
-    "vitest": "3.2.4"
+    "vite": "6.4.6",
+    "vitest": "5.1.2"
+  },
+  "engines": {
+    "node": ">=22.12.0"
   }
 }
