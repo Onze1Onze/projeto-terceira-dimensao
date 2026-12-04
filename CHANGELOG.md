@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.4
+
+- Corrigida a renderização do popover no Owlbear: arquivos HTML saem agora por um CDN que devolve o MIME correto `text/html`.
+- Removido jsDelivr como host das páginas HTML, pois ele entrega arquivos .html como `text/plain` e os navegadores mostram o código-fonte em vez de renderizar a interface.
+- Build passa a gerar todas as URLs do manifesto contra a tag Git imutável `v1.1.4` no rawcdn.githack.com.
+- Workflow publica a branch de release, cria uma tag Git correspondente e testa os Content-Types HTTP reais do manifesto, das três páginas HTML e do SVG.
+- O gate de publicação falha caso uma página HTML volte a ser entregue como texto simples.
+
 ## 1.1.3
 
 - Corrigida a publicação do manifesto: icon, background_url, action.icon e action.popover são reescritos para URLs HTTPS absolutas dentro da release versionada.
@@ -9,8 +17,8 @@
 - URLs JSON/manifest, HTML, scripts e imagens são rejeitadas no campo de modelos GLB/GLTF; o visualizador mostra orientação específica quando recebe um manifesto.
 - Tratamento de erro no salvamento das anotações privadas.
 - Novo ícone SVG original da LENTE 3D e ícone correspondente para o menu contextual.
-- Workflow deriva o nome da branch de release e a base de URLs do `package.json`, usando o mesmo prefixo `lente3d-v` nos dois locais e evitando gerar URLs para uma referência que não foi publicada.
-- Atualização de itens no Owlbear preserva o formulário em edição e atualiza a base de metadata para evitar salvar por cima de mudanças concorrentes.
+- Workflow deriva o nome da branch de release e a base de URLs do package.json.
+- Atualização de itens no Owlbear preserva o formulário em edição e atualiza a base de metadata.
 
 ## 1.1.2
 
