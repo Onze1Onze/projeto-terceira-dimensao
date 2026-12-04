@@ -1,0 +1,16 @@
+{
+  "name": "LENTE 3D",
+  "version": "1.1.4",
+  "manifest_version": 1,
+  "description": "Inspeção forense tridimensional de props e evidências.",
+  "author": "Onze1Onze",
+  "icon": "https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.4/lente3d.svg",
+  "background_url": "https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.4/background.html",
+  "action": {
+    "title": "Configurar LENTE 3D",
+    "icon": "https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.4/lente3d.svg",
+    "popover": "https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.4/index.html",
+    "width": 440,
+    "height": 640
+  }
+}
