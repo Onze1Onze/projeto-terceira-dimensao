@@ -63,9 +63,9 @@ O workflow `.github/workflows/deploy.yml` executa typecheck, testes e build. Ao 
 
 **URL do manifest para cadastrar no Owlbear Rodeo:**
 
-`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@249b2eced9789df7b750d25587da831801b46e6e/manifest.json`
+`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.2/manifest.json`
 
-Os arquivos HTML, JavaScript, CSS e SVG são servidos pelo mesmo diretório CDN; o build usa caminhos relativos para que o manifest resolva os recursos corretamente. O endereço está fixado no commit publicado `249b2eced9789df7b750d25587da831801b46e6e`, evitando resolução por alias de branch e variação de cache. Para publicar uma nova versão, atualize o identificador do commit no link após validar o novo deploy.
+Os arquivos HTML, JavaScript, CSS e SVG são servidos pelo mesmo diretório CDN; o build usa caminhos relativos para que o manifest resolva os recursos corretamente. O endereço aponta para a referência de release imutável `lente3d-v1.1.2`, preservada separadamente da branch de deploy automático. Para publicar uma nova versão, crie uma nova referência de release após validar o build e atualize o link.
 
 O workflow também mantém um artefato `lente3d-dist` na execução para diagnóstico/recuperação.
 
