@@ -1,12 +1,12 @@
 {
   "name": "lente-3d-owlbear-extension",
   "private": true,
-  "version": "1.1.2",
+  "version": "1.1.3",
   "type": "module",
   "description": "Extensão investigativa para inspeção tridimensional de props no Owlbear Rodeo 2.x",
   "scripts": {
     "dev": "vite --host 0.0.0.0",
-    "build": "tsc --noEmit && vite build",
+    "build": "tsc --noEmit && vite build && node scripts/prepare-manifest.mjs",
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
     "preview": "vite preview --host 0.0.0.0"
