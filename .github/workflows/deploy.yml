@@ -9,7 +9,7 @@ permissions:
   contents: write
 
 concurrency:
-  group: lente3d-cdn
+  group: lente3d-release
   cancel-in-progress: true
 
 jobs:
@@ -33,6 +33,8 @@ jobs:
         run: |
           VERSION="$(node -p "require('./package.json').version")"
           echo "version=$VERSION" >> "$GITHUB_OUTPUT"
+          echo "tag=v$VERSION" >> "$GITHUB_OUTPUT"
+          echo "release_branch=lente3d-v$VERSION" >> "$GITHUB_OUTPUT"
 
       - name: Dependency security audit
         run: npm audit --audit-level=high
@@ -45,13 +47,13 @@ jobs:
 
       - name: Build and generate absolute Owlbear manifest URLs
         env:
-          LENTE3D_ASSET_BASE_URL: https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v${{ steps.version.outputs.version }}/
+          LENTE3D_ASSET_BASE_URL: https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v${{ steps.version.outputs.version }}/
         run: npm run build
 
-      - name: Verify generated manifest uses only release-scoped HTTPS URLs
+      - name: Verify generated manifest and local entry files
         shell: bash
         run: |
-          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('dist/manifest.json','utf8')); const base='https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v${{ steps.version.outputs.version }}/'; for(const u of [m.icon,m.background_url,m.action.icon,m.action.popover]) { if(typeof u!=='string' || !u.startsWith(base)) throw new Error('Invalid manifest resource URL: '+u); } for(const f of ['index.html','viewer.html','background.html','lente3d.svg','inspect.svg']) if(!fs.existsSync('dist/'+f)) throw new Error('Missing dist asset: '+f); console.log('Manifest URLs and entry files verified.');"
+          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('dist/manifest.json','utf8')); const base='https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v${{ steps.version.outputs.version }}/'; for(const u of [m.icon,m.background_url,m.action.icon,m.action.popover]) { if(typeof u!=='string' || !u.startsWith(base)) throw new Error('Invalid manifest resource URL: '+u); } for(const f of ['index.html','viewer.html','background.html','lente3d.svg','inspect.svg']) if(!fs.existsSync('dist/'+f)) throw new Error('Missing dist asset: '+f); console.log('Manifest URLs and entry files verified.');"
 
       - name: Upload verified build artifact
         uses: actions/upload-artifact@v4
@@ -61,20 +63,70 @@ jobs:
           if-no-files-found: error
           retention-days: 14
 
-      - name: Publish rolling CDN branch
+      - name: Publish immutable versioned release branch
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
           publish_dir: ./dist
-          publish_branch: gh-pages
+          publish_branch: ${{ steps.version.outputs.release_branch }}
           force_orphan: true
-          commit_message: "deploy: LENTE 3D ${{ github.sha }}"
+          commit_message: "release: LENTE 3D ${{ steps.version.outputs.tag }} (${{ github.sha }})"
 
-      - name: Publish versioned Owlbear release
-        uses: peaceiris/actions-gh-pages@v4
+      - name: Create immutable CDN tag
+        uses: actions/github-script@v7
+        env:
+          RELEASE_BRANCH: ${{ steps.version.outputs.release_branch }}
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
         with:
-          github_token: ${{ secrets.GITHUB_TOKEN }}
-          publish_dir: ./dist
-          publish_branch: lente3d-v${{ steps.version.outputs.version }}
-          force_orphan: true
-          commit_message: "release: LENTE 3D 1.1.3 (${{ github.sha }})"
+          script: |
+            const owner = context.repo.owner;
+            const repo = context.repo.repo;
+            const branchRef = await github.rest.git.getRef({
+              owner,
+              repo,
+              ref: `heads/${process.env.RELEASE_BRANCH}`
+            });
+            const targetSha = branchRef.data.object.sha;
+            const tagRef = `tags/${process.env.RELEASE_TAG}`;
+            try {
+              const existing = await github.rest.git.getRef({ owner, repo, ref: tagRef });
+              if (existing.data.object.sha !== targetSha) {
+                throw new Error(`Tag ${process.env.RELEASE_TAG} already exists at a different commit.`);
+              }
+              core.info(`Immutable release tag already points to ${targetSha}.`);
+            } catch (error) {
+              if (error.status !== 404) throw error;
+              await github.rest.git.createRef({
+                owner,
+                repo,
+                ref: `refs/${tagRef}`,
+                sha: targetSha
+              });
+              core.info(`Created ${process.env.RELEASE_TAG} at ${targetSha}.`);
+            }
+
+      - name: Verify deployed HTTP content types
+        shell: bash
+        env:
+          RELEASE_TAG: ${{ steps.version.outputs.tag }}
+        run: |
+          set -euo pipefail
+          BASE="https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/${RELEASE_TAG}"
+          check_content_type() {
+            local path="$1"
+            local expected="$2"
+            local headers
+            headers="$(curl --location --silent --show-error --fail --retry 12 --retry-all-errors --retry-delay 5 -D - -o /dev/null "${BASE}/${path}")"
+            local actual
+            actual="$(printf '%s\n' "${headers}" | tr -d '\r' | awk -F': *' 'tolower($1) == "content-type" { value=tolower($2) } END { print value }')"
+            echo "${path}: ${actual}"
+            case "${actual}" in
+              "${expected}"*) ;;
+              *) echo "Expected Content-Type ${expected} for ${path}, got ${actual}" >&2; exit 1 ;;
+            esac
+          }
+          check_content_type "manifest.json" "application/json"
+          check_content_type "index.html" "text/html"
+          check_content_type "background.html" "text/html"
+          check_content_type "viewer.html" "text/html"
+          check_content_type "lente3d.svg" "image/svg+xml"
