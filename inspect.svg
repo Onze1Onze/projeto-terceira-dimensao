@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" fill="none" role="img" aria-labelledby="title">
+  <title id="title">Inspecionar objeto em 3D</title>
+  <path d="M31 7 50 18v22L31 51 12 40V18L31 7Z" stroke="#C5A46D" stroke-width="2.8" stroke-linejoin="round"/>
+  <path d="m12 18 19 11 19-11M31 29v22" stroke="#C5A46D" stroke-width="2.5" stroke-linejoin="round"/>
+  <circle cx="31" cy="29" r="10" fill="#17191B" stroke="#E7E2D8" stroke-width="3"/>
+  <circle cx="31" cy="29" r="3" fill="#C5A46D"/>
+  <path d="m39 37 13 13" stroke="#E7E2D8" stroke-width="5" stroke-linecap="square"/>
+</svg>
