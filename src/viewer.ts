@@ -2,7 +2,7 @@ import OBR, { isImage } from "@owlbear-rodeo/sdk";
 import * as THREE from "three";
 import "./styles/viewer.css";
 import { SceneController } from "./three/scene-controller";
-import { CATEGORY_LABELS, BROADCAST_CHANNEL, defaultPrivateData, isValidHttpsAsset, readPublicConfig, type EvidenceCategory, type PrivateHotspot, type PublicHotspot, type PublicPropConfig } from "./core/schema";
+import { CATEGORY_LABELS, BROADCAST_CHANNEL, defaultPrivateData, isValidModelAsset, readPublicConfig, type EvidenceCategory, type PrivateHotspot, type PublicHotspot, type PublicPropConfig } from "./core/schema";
 import { PrivateStore } from "./core/private-store";
 import { escapeHtml, getItemLabel, getRole, getProp, updatePublicConfig, showError } from "./core/obr";
 
@@ -228,7 +228,13 @@ async function loadAsset(): Promise<void> {
   let assetError = "";
   try {
     if (config.asset.source === "url" && config.asset.uri) {
-      if (!isValidHttpsAsset(config.asset.uri)) throw new Error("A URL do modelo não passou pela validação HTTPS.");
+      if (!isValidModelAsset(config.asset.uri)) {
+        const pathname = (() => { try { return new URL(config.asset.uri).pathname.toLowerCase(); } catch { return ""; } })();
+        if (pathname.endsWith(".json")) {
+          throw new Error("O endereço associado é um manifesto JSON, não um modelo 3D. No campo URL pública, informe o arquivo GLB/GLTF direto; o manifesto da extensão é usado somente no cadastro do Owlbear.");
+        }
+        throw new Error("A URL do asset não parece apontar para um modelo GLB/GLTF válido. Use uma URL HTTPS direta para o arquivo e confirme CORS no servidor.");
+      }
       const loaded = await activeController.loadGLTF(config.asset.uri);
       if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
       displayMode = "3D";
@@ -702,8 +708,13 @@ function captureScreenshot(): void {
 async function saveNotes(): Promise<void> {
   privateData.notes = document.querySelector<HTMLTextAreaElement>("#object-notes")!.value;
   privateData.tags = document.querySelector<HTMLInputElement>("#object-tags")!.value.split(",").map((value) => value.trim()).filter(Boolean).slice(0, 40);
-  await PrivateStore.save(propId!, privateData);
-  setStatus("Anotações locais salvas. Elas não foram compartilhadas.");
+  try {
+    await PrivateStore.save(propId!, privateData);
+    setStatus("Anotações locais salvas. Elas não foram compartilhadas.");
+  } catch (error) {
+    console.error("LENTE 3D: falha ao salvar anotações privadas", error);
+    setStatus(error instanceof Error ? error.message : "Não foi possível salvar as anotações locais.");
+  }
 }
 
 function exportReport(): void {
