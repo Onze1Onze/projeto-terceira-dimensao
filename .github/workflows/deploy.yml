@@ -91,9 +91,17 @@ jobs:
             try {
               const existing = await github.rest.git.getRef({ owner, repo, ref: tagRef });
               if (existing.data.object.sha !== targetSha) {
-                throw new Error(`Tag ${process.env.RELEASE_TAG} already exists at a different commit.`);
+                const [existingCommit, targetCommit] = await Promise.all([
+                  github.rest.git.getCommit({ owner, repo, commit_sha: existing.data.object.sha }),
+                  github.rest.git.getCommit({ owner, repo, commit_sha: targetSha })
+                ]);
+                if (existingCommit.data.tree.sha !== targetCommit.data.tree.sha) {
+                  throw new Error(`Tag ${process.env.RELEASE_TAG} already exists with different release contents.`);
+                }
+                core.info(`Immutable release tag already contains the exact same tree at ${existing.data.object.sha}.`);
+              } else {
+                core.info(`Immutable release tag already points to ${targetSha}.`);
               }
-              core.info(`Immutable release tag already points to ${targetSha}.`);
             } catch (error) {
               if (error.status !== 404) throw error;
               await github.rest.git.createRef({
