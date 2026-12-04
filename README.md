@@ -85,6 +85,8 @@ Namespace: `com.onze1onze.lente3d`.
 
 A publicação de vestígios copia somente título, categoria, descrição e coordenadas para metadata público. A nota privada fica no banco local. O relatório exportado inclui apenas evidências públicas.
 
+Por segurança, a inspeção de jogadores começa desativada em props ainda não configurados. O mestre habilita a permissão explicitamente no painel administrativo de cada prop.
+
 ## Compatibilidade e diagnóstico
 
 - O menu usa um filtro `max: 1` e `layer === PROP`. O callback revalida a seleção e o item pelo ID antes de abrir o modal.
