@@ -244,8 +244,10 @@ async function boot(): Promise<void> {
         const preserved = oldId ? props.find((item) => item.id === oldId) : undefined;
         select.innerHTML = props.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(getItemLabel(item))} · ${escapeHtml(String(item.id).slice(0, 8))}</option>`).join("");
         if (preserved) {
-          // Keep unsaved form edits when unrelated scene changes arrive.
+          // Preserve the current form values while refreshing the persisted base state.
           selected = preserved;
+          config = readPublicConfig(preserved.metadata);
+          savedLocalAsset = config.asset.source === "local";
           select.value = preserved.id;
         } else {
           selected = props[0];
