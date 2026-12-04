@@ -55,25 +55,27 @@ npm run build
 npm run preview
 ```
 
-O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone são copiados de `public/`. A build mantém URLs relativas nos documentos HTML (bundle Vite), mas reescreve os campos de recurso do manifesto para URLs HTTPS absolutas dentro do diretório exato da release. Isso evita ambiguidades de resolução da URL base quando o Owlbear carrega icon, background_url e action.popover.
+O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone são copiados de `public/`. A build mantém URLs relativas dentro dos HTMLs para os bundles Vite, mas reescreve os campos de recurso do manifesto para URLs HTTPS absolutas sob uma tag de release. O host de produção é rawcdn.githack.com, que entrega arquivos HTML com Content-Type: text/html e arquivos JS/CSS com seus MIME types próprios. O jsDelivr foi removido da cadeia de hospedagem das páginas porque serve HTML como text/plain.
 
 ## Publicação e instalação
 
-O workflow `.github/workflows/deploy.yml` executa typecheck, testes e build. Ao terminar, publica o conteúdo de `dist/` na branch `gh-pages` usando `GITHUB_TOKEN`. A publicação não depende do serviço GitHub Pages nem de configuração manual em Settings.
+O workflow `.github/workflows/deploy.yml` executa auditoria de dependências, typecheck, testes e build. Em seguida publica o conteúdo compilado numa branch versionada e cria uma tag Git imutável que é usada pelo CDN de produção.
 
 **URL do manifest para cadastrar no Owlbear Rodeo:**
 
-`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/manifest.json`
+`https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v1.1.4/manifest.json`
 
-O workflow gera URLs absolutas no manifesto (icon, background_url, action.icon e action.popover), todas fixadas no diretório da mesma release. Os bundles gerados pelo Vite continuam usando caminhos relativos dentro dos próprios HTMLs. A referência `lente3d-v1.1.3` é uma branch de release versionada, separada da branch móvel de deploy automático `gh-pages`. O workflow lê a versão do package.json e publica automaticamente no nome correspondente, então o endereço de instalação acompanha o release.
+O workflow gera URLs absolutas no manifesto (icon, background_url, action.icon e action.popover), todas fixadas na tag `v1.1.4`. A branch `lente3d-v1.1.4` recebe o build e a tag `v1.1.4` aponta para o commit compilado. A URL do instalador e todos os recursos usam a mesma versão imutável.
 
-**Importante:** este link é somente o link de instalação da extensão. Não o cole no campo **URL pública HTTPS (GLB / glTF)** dentro do painel da LENTE 3D. Esse campo recebe o endereço direto de um modelo 3D. A versão 1.1.3 bloqueia manifestos JSON, páginas HTML, scripts e imagens para impedir que um link de instalação seja confundido com um modelo 3D.
+**Importante:** este link é somente o link de instalação da extensão. Não o cole no campo **URL pública HTTPS (GLB / glTF)** dentro do painel da LENTE 3D. Esse campo recebe o endereço direto de um modelo 3D. A versão 1.1.4 bloqueia manifestos JSON, páginas HTML, scripts e imagens para impedir que um link de instalação seja confundido com um modelo 3D.
 
 O workflow também mantém um artefato `lente3d-dist` na execução para diagnóstico/recuperação.
 
-## Diagnóstico do erro de URL
+## Diagnóstico da tela exibindo o código HTML
 
-A mensagem `Invalid URL. The URL structure is /project/version/file.js` não aparece no código-fonte nem nas dependências declaradas desta extensão. Esse padrão de caminho corresponde ao endpoint de CDN do FingerprintJS OpenFPCDN, que não é o formato de instalação de extensões Owlbear nem o formato jsDelivr do manifesto. No Owlbear, o link de instalação deve ser o URL HTTPS que termina em `/manifest.json`. Não use um endereço no formato `/project/version/file.js` para instalar a extensão.
+O problema não estava no HTML do painel nem no bundle Vite: o jsDelivr entrega arquivos `.html` com `Content-Type: text/plain` por política de segurança. O navegador, portanto, exibia o conteúdo do `index.html` como texto dentro do popover. O deploy 1.1.4 usa rawcdn.githack.com, que fornece `text/html` para HTML, `application/javascript` para JavaScript e `text/css` para CSS; também envia `Access-Control-Allow-Origin: *` para os recursos da extensão. O workflow agora testa os tipos HTTP reais de `manifest.json`, `index.html`, `background.html` e `viewer.html` antes de marcar a release como aprovada.
+
+O CDN rawcdn.githack é um serviço de terceiros sem garantia de disponibilidade. A release é fixada numa tag Git para manter os assets coerentes e permitir cache imutável. Se for necessário SLA/controle total do domínio, migre futuramente para hospedagem própria ou GitHub Pages com domínio controlado.
 
 ## Associação de modelos
 
