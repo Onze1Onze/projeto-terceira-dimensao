@@ -2,49 +2,42 @@
 
 Data: 2026-12-04 (America/Fortaleza)
 
-## Diagnóstico do erro persistente
+## Diagnóstico definitivo da tela mostrando HTML como texto
 
-A string literal `Invalid URL. The URL structure is /project/version/file.js` não está no código-fonte nem nas dependências declaradas da extensão. O formato `/project/version/file.js` é documentado pelo CDN OpenFPCDN/FingerprintJS e não corresponde ao formato de instalação do Owlbear ou à rota jsDelivr do manifesto.
+A causa foi identificada no Content-Type do host, não no HTML do painel. O bundle Vite foi construído normalmente, mas o serviço jsDelivr entrega arquivos `.html` com `Content-Type: text/plain` por política de segurança. Nesse cenário, o Chromium/Owlbear trata o corpo da resposta como texto e exibe as tags em vez de criar o documento e executar o módulo da página.
 
-Owlbear instala extensões apontando para um arquivo HTTPS `manifest.json`. O manifesto declara `icon`, `background_url` e `action.popover`. O link do manifesto não é um modelo 3D e não deve ser colado no campo de associação GLB/GLTF da extensão.
+Correção 1.1.4:
+- Hospedagem alterada para rawcdn.githack.com, que entrega `text/html` para `.html`, `application/javascript` para `.js`, `text/css` para `.css`, `application/json` para `.json` e `image/svg+xml` para SVG.
+- O serviço fornece `Access-Control-Allow-Origin: *`, necessário para os módulos JavaScript carregados no iframe.
+- Todas as URLs do manifesto usam uma tag Git imutável `v1.1.4`.
+- O workflow publica o build numa branch de release, cria a tag apontando para aquele commit e então executa smoke tests HTTP reais verificando Content-Type do manifest, das páginas HTML e do SVG.
+- O CI falha caso `index.html`, `background.html` ou `viewer.html` sejam novamente servidos como texto simples.
 
-Também foi encontrado um defeito real de deploy: o workflow publicava a branch `lente3d-v1.1.3`, mas inicialmente gerava URLs com `@1.1.3`. A verificação interna repetia a mesma base errada, permitindo que o pipeline passasse mesmo com uma referência que não correspondia à branch. O workflow foi corrigido para usar a mesma string `lente3d-v<versão>` tanto na geração do manifesto quanto na publicação da branch.
+## CI anterior
 
-## Correções da versão 1.1.3
+O último CI completo da versão 1.1.3 concluiu com sucesso, mas não testava os Content-Types do host. Esse foi o ponto cego da validação anterior: havia verificação de arquivos na branch e build correto, mas não havia verificação de como o CDN entregava a resposta HTTP ao navegador.
 
-- Build reescreve `icon`, `background_url`, `action.icon` e `action.popover` para URLs HTTPS absolutas da release versionada.
-- Build valida que os recursos pertencem ao diretório da release e existem em `dist/`.
-- A base CDN e a branch da release são derivadas da versão do `package.json`, usando o mesmo prefixo em ambas.
-- Campo GLB/GLTF rejeita manifestos JSON, documentos HTML, scripts, folhas de estilo, SVGs e imagens; mostra mensagem específica para manifesto JSON.
-- Painel admin preserva edições não salvas durante atualizações de cena e atualiza sua base de metadata persistido para reduzir sobrescritas concorrentes.
-- Falhas ao salvar anotações privadas são reportadas pela interface.
-- Ícone SVG original 128 × 128 da LENTE 3D e SVG contextual atualizados.
+## Validação da versão 1.1.4
 
-## CI final validado
+O workflow agora executa:
+1. npm install;
+2. npm audit com nível alto como gate;
+3. typecheck;
+4. testes de schema, geometria e resolução do manifesto;
+5. build com URLs absolutas da release rawcdn;
+6. validação local dos recursos declarados;
+7. upload de artefato;
+8. publicação da branch versionada;
+9. criação da tag imutável v1.1.4;
+10. smoke tests HTTP de Content-Type da resposta de produção.
 
-Execução final confirmada: [GitHub Actions run 47254944398](https://github.com/Onze1Onze/projeto-terceira-dimensao/actions/runs/47254944398) — conclusão `success`.
+Registrar o resultado do workflow 1.1.4 depois de sua conclusão. O resultado de build/teste não deve ser confundido com teste da hospedagem até o passo 10 passar.
 
-- `npm install --no-audit --no-fund`: sucesso.
-- `npm audit --audit-level=high`: sucesso; zero vulnerabilidades reportadas.
-- `npm run typecheck`: sucesso.
-- `npm test`: 15 testes passaram em 3 arquivos (5 manifesto, 5 schema, 5 geometria).
-- `npm run build`: sucesso, incluindo normalização do manifesto.
-- Verificação de URLs absolutos, prefixo da branch versionada e arquivos de entrada: sucesso.
-- Upload do artefato: sucesso.
-- Publicação das branches `gh-pages` e `lente3d-v1.1.3`: sucesso.
+## Limites
 
-## Verificação do conteúdo publicado
-
-- Branch `lente3d-v1.1.3` contém `manifest.json`, `index.html`, `background.html`, `viewer.html`, `lente3d.svg`, `inspect.svg` e 12 bundles em `assets/`.
-- Todos os quatro URLs do manifesto usam a base exata `https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/`.
-- Manifesto publicado: LENTE 3D, versão 1.1.3.
-- ZIP de build baixado do artefato final do CI e validado com `unzip -t`: sem erros de integridade.
-
-## Limites da validação
-
-- A requisição HTTP direta ao domínio jsDelivr não pôde ser executada a partir deste ambiente por restrição de DNS. A branch, o manifesto e os arquivos foram verificados via API do GitHub; isso não equivale a um teste HTTP externo 200.
-- A instalação e o funcionamento ainda precisam ser confirmados numa sala Owlbear Rodeo real: ícone, popover, background, menu contextual, modal, GLB remoto, permissões e sincronização. Não declaro essa validação manual como executada.
-- O projeto não tem backend; notas privadas e previews locais permanecem no navegador do mestre.
-- GLTF com arquivos externos depende de HTTPS, caminhos relativos e CORS; o preview local aceita GLB autocontido.
-- Draco/Meshopt/KTX2, modos UV/térmico/normais e anexos multimídia permanecem fora do escopo desta release.
-- As dependências diretas estão fixadas no `package.json`, mas ainda não há `package-lock.json` para travar todas as transitivas.
+- Ainda é necessário abrir a extensão dentro de uma sala Owlbear real para confirmar o popover visual, o iframe background, o menu contextual e a operação multiplayer.
+- rawcdn.githack é serviço de terceiros gratuito sem garantias de disponibilidade; a release usa tag imutável para cache previsível.
+- Não há backend; notas privadas e previews locais permanecem no navegador do mestre.
+- GLTF com arquivos externos depende de CORS; o preview local aceita GLB autocontido.
+- Decoders Draco/Meshopt/KTX2, modos UV/térmico/normais e anexos multimídia permanecem fora do escopo.
+- As dependências diretas estão fixadas no package.json, mas ainda não há package-lock.json para travar todas as transitivas.
