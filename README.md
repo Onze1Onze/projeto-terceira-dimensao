@@ -55,7 +55,7 @@ npm run build
 npm run preview
 ```
 
-O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone são copiados de `public/`. A build usa caminhos relativos para poder ser publicada em GitHub Pages sob o nome do repositório.
+O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone são copiados de `public/`. A build mantém URLs relativas nos documentos HTML (bundle Vite), mas reescreve os campos de recurso do manifesto para URLs HTTPS absolutas dentro do diretório exato da release. Isso evita ambiguidades de resolução da URL base quando o Owlbear carrega icon, background_url e action.popover.
 
 ## Publicação e instalação
 
@@ -63,11 +63,17 @@ O workflow `.github/workflows/deploy.yml` executa typecheck, testes e build. Ao 
 
 **URL do manifest para cadastrar no Owlbear Rodeo:**
 
-`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.2/manifest.json`
+`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/manifest.json`
 
-Os arquivos HTML, JavaScript, CSS e SVG são servidos pelo mesmo diretório CDN; o build usa caminhos relativos para que o manifest resolva os recursos corretamente. O endereço aponta para a referência de release imutável `lente3d-v1.1.2`, preservada separadamente da branch de deploy automático. Para publicar uma nova versão, crie uma nova referência de release após validar o build e atualize o link.
+O workflow gera URLs absolutas no manifesto (icon, background_url, action.icon e action.popover), todas fixadas no diretório da mesma release. Os bundles gerados pelo Vite continuam usando caminhos relativos dentro dos próprios HTMLs. A referência `lente3d-v1.1.3` é uma branch de release imutável, separada da branch de deploy automático `gh-pages`.
+
+**Importante:** este link é somente o link de instalação da extensão. Não o cole no campo **URL pública HTTPS (GLB / glTF)** dentro do painel da LENTE 3D. Esse campo recebe o endereço direto de um modelo 3D. A versão 1.1.3 bloqueia manifestos JSON, páginas HTML, scripts e imagens para impedir que um link de instalação seja confundido com um modelo 3D.
 
 O workflow também mantém um artefato `lente3d-dist` na execução para diagnóstico/recuperação.
+
+## Diagnóstico do erro de URL
+
+A mensagem `Invalid URL. The URL structure is /project/version/file.js` não aparece no código-fonte nem nas dependências declaradas desta extensão. Esse padrão de caminho corresponde ao endpoint de CDN do FingerprintJS OpenFPCDN, que não é o formato de instalação de extensões Owlbear nem o formato jsDelivr do manifesto. No Owlbear, o link de instalação deve ser o URL HTTPS que termina em `/manifest.json`. Não use um endereço no formato `/project/version/file.js` para instalar a extensão.
 
 ## Associação de modelos
 
