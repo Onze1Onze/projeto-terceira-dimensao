@@ -25,7 +25,7 @@ describe("Owlbear deployment manifest", () => {
   it("produces a complete Owlbear manifest with absolute same-release resource URLs", () => {
     const manifest = {
       name: "LENTE 3D",
-      version: "1.1.3",
+      version: "1.1.4",
       manifest_version: 1,
       description: "Inspeção investigativa.",
       icon: "./lente3d.svg",
@@ -38,8 +38,8 @@ describe("Owlbear deployment manifest", () => {
         height: 640
       }
     };
-    const result = normalizeOwlbearManifest(manifest, base, "1.1.3");
-    expect(result.version).toBe("1.1.3");
+    const result = normalizeOwlbearManifest(manifest, base, "1.1.4");
+    expect(result.version).toBe("1.1.4");
     expect(result.icon).toBe(base + "lente3d.svg");
     expect(result.background_url).toBe(base + "background.html");
     expect(result.action.icon).toBe(base + "lente3d.svg");
@@ -47,6 +47,6 @@ describe("Owlbear deployment manifest", () => {
   });
 
   it("rejects an unsupported or incomplete manifest", () => {
-    expect(() => normalizeOwlbearManifest({}, base, "1.1.3")).toThrow();
+    expect(() => normalizeOwlbearManifest({}, base, "1.1.4")).toThrow();
   });
 });
