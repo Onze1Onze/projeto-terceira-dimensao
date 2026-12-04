@@ -74,7 +74,7 @@ O endereço só estará ativo depois que Pages estiver habilitado e o primeiro d
 No Owlbear, abra o popover **Configurar LENTE 3D**. Selecione o prop e use uma das opções:
 
 - **URL HTTPS**: opção compartilhável. O host deve permitir requisições CORS dos clientes da sala. O carregador GLTF resolve texturas relativas conforme a URL original.
-- **Preview local**: aceita arquivo GLB/GLTF de até 100 MB e guarda o `Blob` no IndexedDB do navegador do mestre. O preview é exclusivo desse navegador/dispositivo. Um `.gltf` que dependa de `.bin` ou texturas externas pode falhar porque o seletor local guarda um único arquivo; para preview autocontido prefira GLB.
+- **Preview local**: aceita somente GLB autocontido de até 100 MB e guarda o `Blob` no IndexedDB do navegador do mestre. O preview é exclusivo desse navegador/dispositivo. GLTF/GLB remoto por HTTPS continua aceito, desde que os recursos relativos estejam acessíveis e o servidor permita CORS.
 - **Imagem 2D**: quando não existe modelo 3D válido, um item `IMAGE` pode ser apresentado em modo 2.5D planar. O sistema não inventa faces, profundidade ou geometria.
 
 Não use `OBR.assets.uploadImages` como storage de GLB. O vínculo remoto fica no metadata namespaced do próprio prop.
@@ -85,7 +85,7 @@ Namespace: `com.onze1onze.lente3d`.
 
 - `item.metadata["com.onze1onze.lente3d/prop"]`: configuração pública, referência do asset, política de acesso e evidências já reveladas. Como o metadata do item é compartilhado pela cena, nunca grave segredos nessa estrutura.
 - IndexedDB `lente3d-private-v1`: rascunhos, notas privadas, tags e arquivo local de preview. É local ao navegador/dispositivo do mestre e não sincroniza entre dispositivos.
-- `OBR.broadcast` usa o canal namespaced para enviar somente estado transitório da câmera; nunca envia modelos ou notas.
+`OBR.scene.items.onChange` atualiza os visualizadores abertos quando o metadata público muda (transformação, configuração e evidências). `OBR.broadcast` usa o canal namespaced para enviar estado transitório da câmera; nunca envia modelos ou notas privadas.
 
 A publicação de vestígios copia somente título, categoria, descrição e coordenadas para metadata público. A nota privada fica no banco local. O relatório exportado inclui apenas evidências públicas.
 
@@ -96,7 +96,7 @@ Por segurança, a inspeção de jogadores começa desativada em props ainda não
 - O menu usa um filtro `max: 1` e `layer === PROP`. O callback revalida a seleção e o item pelo ID antes de abrir o modal.
 - O visualizador volta a buscar o item pela API de scene items. Alterações e remoção do item são observadas durante a sessão.
 - GLB/GLTF remoto depende de CORS e de todos os recursos externos estarem acessíveis.
-- O upload local é preview local, não storage compartilhado.
+- O upload local aceita apenas GLB autocontido; o preview é local, não storage compartilhado.
 - O modo de imagem é explicitamente identificado como 2.5D.
 - Para investigar erros, consulte o console do iframe do background/admin/viewer e o diagnóstico de asset mostrado sob o viewport.
 

@@ -18,9 +18,9 @@ describe("public prop schema", () => {
       [ITEM_METADATA_KEY]: {
         ...config,
         publicHotspots: [
-          { id: "safe", position: [0, 1, 2], title: "Pista", description: "Pública", status: "revealed" },
-          { id: "invalid", position: [0, "x", 2], title: "Pista", description: "", status: "revealed" },
-          { id: "draft", position: [0, 0, 0], title: "Segredo", description: "", status: "draft" }
+          { id: "safe", position: [0, 1, 2], category: "blood", title: "Pista", description: "Pública", status: "revealed", color: "#d5a75e", createdAt: 1, author: "Mestre" },
+          { id: "invalid", position: [0, "x", 2], category: "blood", title: "Pista", description: "", status: "revealed", color: "#d5a75e", createdAt: 1, author: "Mestre" },
+          { id: "draft", position: [0, 0, 0], category: "blood", title: "Segredo", description: "", status: "draft", color: "#d5a75e", createdAt: 1, author: "Mestre" }
         ]
       }
     };

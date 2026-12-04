@@ -13,15 +13,29 @@ export async function getProp(propId: string): Promise<any | undefined> {
   return item;
 }
 
+export async function updatePublicConfig(
+  propId: string,
+  updater: (current: PublicPropConfig) => PublicPropConfig
+): Promise<PublicPropConfig> {
+  if (!(await OBR.scene.isReady())) throw new Error("A cena do Owlbear ainda não está pronta.");
+  let updatedConfig: PublicPropConfig | undefined;
+  await OBR.scene.items.updateItems(
+    (candidate) => candidate.id === propId && candidate.layer === "PROP",
+    (items) => {
+      const target = items.find((candidate) => candidate.id === propId);
+      if (!target) throw new Error("O prop não existe mais na cena.");
+      const next = updater(readPublicConfig(target.metadata));
+      target.metadata = target.metadata ?? {};
+      target.metadata[ITEM_METADATA_KEY] = { ...next, schemaVersion: 1 };
+      updatedConfig = readPublicConfig(target.metadata);
+    }
+  );
+  if (!updatedConfig) throw new Error("Não foi possível atualizar os metadados do prop.");
+  return updatedConfig;
+}
+
 export async function savePublicConfig(propId: string, config: PublicPropConfig): Promise<void> {
-  const current = await getProp(propId);
-  if (!current) throw new Error("O prop não existe mais na cena.");
-  await OBR.scene.items.updateItems([current], (items) => {
-    const item = items.find((candidate) => candidate.id === propId);
-    if (!item) throw new Error("O prop não existe mais na cena.");
-    item.metadata = item.metadata ?? {};
-    item.metadata[ITEM_METADATA_KEY] = { ...config, schemaVersion: 1 };
-  });
+  await updatePublicConfig(propId, () => config);
 }
 
 export async function getPublicConfig(propId: string): Promise<PublicPropConfig> {

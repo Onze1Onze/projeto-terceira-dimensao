@@ -16,16 +16,46 @@ function openDatabase(): Promise<IDBDatabase> {
   });
 }
 
+function assetStorageKey(propId: string, revision?: string): string {
+  return revision ? `${propId}::${revision}` : propId;
+}
+
 async function requestValue<T>(storeName: "records" | "assets", mode: IDBTransactionMode, key: string, value?: T): Promise<T | undefined> {
   const db = await openDatabase();
   try {
     return await new Promise<T | undefined>((resolve, reject) => {
+      let result: T | undefined;
+      let settled = false;
       const tx = db.transaction(storeName, mode);
       const store = tx.objectStore(storeName);
       const request = mode === "readonly" ? store.get(key) : store.put(value, key);
-      request.onsuccess = () => resolve(mode === "readonly" ? request.result as T | undefined : value);
-      request.onerror = () => reject(request.error ?? new Error("Falha de leitura/gravação local."));
-      tx.onabort = () => reject(tx.error ?? new Error("Transação local cancelada."));
+      request.onsuccess = () => {
+        result = mode === "readonly" ? request.result as T | undefined : value;
+      };
+      request.onerror = () => {
+        if (!settled) {
+          settled = true;
+          reject(request.error ?? new Error("Falha de leitura/gravação local."));
+        }
+      };
+      tx.oncomplete = () => {
+        if (!settled) {
+          settled = true;
+          resolve(result);
+        }
+      };
+      tx.onerror = () => {
+        if (!settled) {
+          settled = true;
+          reject(tx.error ?? new Error("Falha na transação local."));
+        }
+      };
+      tx.onabort = () => {
+        if (!settled) {
+          settled = true;
+          reject(tx.error ?? new Error("Transação local cancelada."));
+        }
+      };
     });
   } finally {
     db.close();
@@ -66,20 +96,26 @@ export const PrivateStore = {
     const safe: PrivatePropData = { ...data, schemaVersion: 1, updatedAt: Date.now() };
     await requestValue("records", "readwrite", propId, safe);
   },
-  async saveLocalAsset(propId: string, file: Blob): Promise<void> {
-    await requestValue("assets", "readwrite", propId, file);
+  async saveLocalAsset(propId: string, revision: string, file: Blob): Promise<void> {
+    await requestValue("assets", "readwrite", assetStorageKey(propId, revision), file);
   },
-  async getLocalAsset(propId: string): Promise<Blob | undefined> {
+  async getLocalAsset(propId: string, revision?: string): Promise<Blob | undefined> {
+    if (revision) {
+      const versioned = await requestValue<Blob>("assets", "readonly", assetStorageKey(propId, revision));
+      if (versioned) return versioned;
+    }
+    // Backward compatibility with previews stored before versioned asset keys.
     return requestValue<Blob>("assets", "readonly", propId);
   },
-  async removeLocalAsset(propId: string): Promise<void> {
+  async removeLocalAsset(propId: string, revision?: string): Promise<void> {
     const db = await openDatabase();
     try {
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction("assets", "readwrite");
-        tx.objectStore("assets").delete(propId);
+        tx.objectStore("assets").delete(assetStorageKey(propId, revision));
         tx.oncomplete = () => resolve();
         tx.onerror = () => reject(tx.error ?? new Error("Não foi possível remover o arquivo local."));
+        tx.onabort = () => reject(tx.error ?? new Error("Remoção local cancelada."));
       });
     } finally { db.close(); }
   }

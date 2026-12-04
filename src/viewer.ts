@@ -4,7 +4,7 @@ import "./styles/viewer.css";
 import { SceneController } from "./three/scene-controller";
 import { CATEGORY_LABELS, BROADCAST_CHANNEL, defaultPrivateData, isValidHttpsAsset, readPublicConfig, type EvidenceCategory, type PrivateHotspot, type PublicHotspot, type PublicPropConfig } from "./core/schema";
 import { PrivateStore } from "./core/private-store";
-import { escapeHtml, getItemLabel, getRole, getProp, savePublicConfig, showError } from "./core/obr";
+import { escapeHtml, getItemLabel, getRole, getProp, updatePublicConfig, showError } from "./core/obr";
 
 const root = document.querySelector<HTMLElement>("#app")!;
 const query = new URLSearchParams(window.location.search);
@@ -26,6 +26,7 @@ let unsubscribeItems: (() => void) | undefined;
 let unsubscribeBroadcast: (() => void) | undefined;
 let viewerObserver: MutationObserver | undefined;
 let pointerStart: { x: number; y: number } | undefined;
+let assetLoadGeneration = 0;
 
 const categoryOptions = Object.entries(CATEGORY_LABELS).map(([value, label]) => `<option value="${value}">${escapeHtml(label)}</option>`).join("");
 
@@ -196,9 +197,9 @@ async function boot(): Promise<void> {
       document.querySelector<HTMLInputElement>("#object-tags")!.value = privateData.tags.join(", ");
       document.querySelector<HTMLSelectElement>("#lighting-select")!.value = config.viewerDefaults.lighting;
       document.querySelector<HTMLInputElement>("#cutaway-offset")!.value = "0";
+      installSubscriptions();
       await loadAsset();
       updateEvidenceList();
-      installSubscriptions();
     } catch (error) {
       console.error("LENTE 3D: falha no boot do viewer", error);
       showError(root, "Falha ao inicializar inspeção", error instanceof Error ? error.message : "Erro desconhecido.");
@@ -207,36 +208,49 @@ async function boot(): Promise<void> {
 }
 
 async function loadAsset(): Promise<void> {
+  const generation = ++assetLoadGeneration;
+  const previousController = controller;
+  controller = undefined;
+  previousController?.dispose();
+  privateAssetUrl = undefined;
+  displayMode = "NONE";
+
   const mount = document.querySelector<HTMLElement>("#viewport")!;
-  controller = new SceneController(mount, config.viewerDefaults.background);
-  controller.onContextLost = () => setStatus("O contexto WebGL foi perdido. Recarregue o visualizador para recuperar a renderização.");
-  controller.setLighting(config.viewerDefaults.lighting);
-  controller.setAutoRotate(config.viewerDefaults.autoRotate);
-  controller.setProjection(config.viewerDefaults.projection);
-  controller.setOrbitEnabled(role === "GM" || config.sharingPolicy.allowPlayerCameraControl);
+  const activeController = new SceneController(mount, config.viewerDefaults.background);
+  controller = activeController;
+  activeController.onContextLost = () => setStatus("O contexto WebGL foi perdido. Recarregue o visualizador para recuperar a renderização.");
+  activeController.setLighting(config.viewerDefaults.lighting);
+  activeController.setAutoRotate(config.viewerDefaults.autoRotate);
+  activeController.setProjection(config.viewerDefaults.projection);
+  activeController.setOrbitEnabled(role === "GM" || config.sharingPolicy.allowPlayerCameraControl);
   if (role !== "GM") document.querySelector<HTMLButtonElement>("#share-perspective")!.hidden = true;
+
   let assetError = "";
   try {
     if (config.asset.source === "url" && config.asset.uri) {
       if (!isValidHttpsAsset(config.asset.uri)) throw new Error("A URL do modelo não passou pela validação HTTPS.");
-      const loaded = await controller.loadGLTF(config.asset.uri);
+      const loaded = await activeController.loadGLTF(config.asset.uri);
+      if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
       displayMode = "3D";
       configureAnimations(loaded.clips);
       configureComponents();
       setDiagnostic(`GLB/GLTF remoto · ${loaded.meshCount} mesh(es) · carregamento concluído`);
     } else if (config.asset.source === "bundled" && config.asset.uri) {
       const url = new URL(config.asset.uri, window.location.href).toString();
-      const loaded = await controller.loadGLTF(url);
+      const loaded = await activeController.loadGLTF(url);
+      if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
       displayMode = "3D";
       configureAnimations(loaded.clips);
       configureComponents();
       setDiagnostic(`Modelo embarcado · ${loaded.meshCount} mesh(es)`);
     } else if (config.asset.source === "local" && role === "GM") {
-      const file = await PrivateStore.getLocalAsset(propId!);
+      const file = await PrivateStore.getLocalAsset(propId!, config.asset.revision);
+      if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
       if (!file) throw new Error("O arquivo de preview local não está mais disponível neste navegador.");
       privateAssetUrl = URL.createObjectURL(file);
-      controller.setLocalAssetUrl(privateAssetUrl);
-      const loaded = await controller.loadGLTF(privateAssetUrl);
+      activeController.setLocalAssetUrl(privateAssetUrl);
+      const loaded = await activeController.loadGLTF(privateAssetUrl);
+      if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
       displayMode = "3D";
       configureAnimations(loaded.clips);
       configureComponents();
@@ -245,21 +259,29 @@ async function loadAsset(): Promise<void> {
       assetError = "O mestre associou um modelo armazenado localmente. Esse arquivo não está disponível para os jogadores; use uma URL HTTPS compartilhável.";
     }
   } catch (error) {
+    if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
     assetError = error instanceof Error ? error.message : "Falha ao carregar o modelo 3D.";
     console.error("LENTE 3D: falha de asset", error);
   }
 
-  if (displayMode !== "3D") {
-    if (isImage(item) && item.image?.url) {
-      try {
-        await controller.loadImage(item.image.url);
-        displayMode = "2.5D";
-        setDiagnostic(assetError ? `Modelo 3D indisponível: ${assetError} · Fallback planar 2.5D ativo` : "2.5D · imagem planar do Owlbear; não contém faces traseiras nem geometria real");
-        configureComponents();
-      } catch (error) {
-        assetError = `${assetError ? `${assetError} · ` : ""}Imagem 2D também indisponível: ${error instanceof Error ? error.message : "erro de textura"}`;
-      }
+  if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
+
+  if (displayMode !== "3D" && isImage(item) && item.image?.url) {
+    try {
+      await activeController.loadImage(item.image.url);
+      if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
+      displayMode = "2.5D";
+      setDiagnostic(assetError ? `Modelo 3D indisponível: ${assetError} · Fallback planar 2.5D ativo` : "2.5D · imagem planar do Owlbear; não contém faces traseiras nem geometria real");
+      configureComponents();
+    } catch (error) {
+      if (generation !== assetLoadGeneration) { activeController.dispose(); return; }
+      assetError = `${assetError ? `${assetError} · ` : ""}Imagem 2D também indisponível: ${error instanceof Error ? error.message : "erro de textura"}`;
     }
+  }
+
+  if (generation !== assetLoadGeneration || controller !== activeController) {
+    activeController.dispose();
+    return;
   }
 
   const modeTag = document.querySelector<HTMLElement>("#mode-tag");
@@ -267,17 +289,20 @@ async function loadAsset(): Promise<void> {
   if (modeTag) modeTag.textContent = displayMode === "3D" ? "MODO 3D" : displayMode === "2.5D" ? "MODO 2.5D" : "SEM ASSET";
   if (empty) empty.hidden = displayMode !== "NONE";
   if (displayMode === "NONE") setDiagnostic(assetError || "Nenhum modelo GLB/GLTF ou imagem 2D compatível foi encontrado para este prop.");
-  controller?.setModelTransform(config.modelTransform);
-  controller?.setTransformMode("inspect");
+
+  activeController.setModelTransform(config.modelTransform);
+  activeController.setTransformMode("inspect");
   const transformToolbar = document.querySelector<HTMLElement>("#transform-toolbar");
   if (transformToolbar) transformToolbar.hidden = role !== "GM";
   root.querySelectorAll<HTMLButtonElement>("[data-transform-mode], #reset-transform, #save-transform").forEach((button) => { button.disabled = displayMode === "NONE"; });
-  if (role !== "GM" && !config.sharingPolicy.allowPlayerAnnotations) document.querySelector<HTMLButtonElement>("#add-evidence")!.hidden = true;
+  const addButton = document.querySelector<HTMLButtonElement>("#add-evidence");
+  if (addButton) addButton.hidden = role !== "GM" && !config.sharingPolicy.allowPlayerAnnotations;
   renderHotspots();
-  if (displayMode === "2.5D") {
-    document.querySelector<HTMLButtonElement>("#cutaway-button")!.disabled = true;
-    document.querySelector<HTMLInputElement>("#explode")!.disabled = true;
-  }
+
+  const cutaway = document.querySelector<HTMLButtonElement>("#cutaway-button");
+  const explode = document.querySelector<HTMLInputElement>("#explode");
+  if (cutaway) cutaway.disabled = displayMode !== "3D";
+  if (explode) explode.disabled = displayMode !== "3D";
 }
 
 function configureAnimations(names: string[]): void {
@@ -387,22 +412,33 @@ async function saveEvidence(): Promise<void> {
   const category = document.querySelector<HTMLSelectElement>("#evidence-category")!.value as EvidenceCategory;
   const description = document.querySelector<HTMLTextAreaElement>("#evidence-description")!.value.trim();
   const privateNote = document.querySelector<HTMLTextAreaElement>("#evidence-private")!.value.trim();
+
   if (selectedEvidenceSource === "private" && role === "GM") {
     const index = privateData.hotspots.findIndex((entry) => entry.id === selectedEvidenceId);
     if (index < 0) return;
     privateData.hotspots[index] = { ...privateData.hotspots[index], title, category, description, privateNote, updatedAt: Date.now() };
     await PrivateStore.save(propId!, privateData);
-    const publicIndex = config.publicHotspots.findIndex((entry) => entry.id === selectedEvidenceId);
-    if (publicIndex >= 0) {
-      config.publicHotspots[publicIndex] = { ...config.publicHotspots[publicIndex], title, category, description };
-      await savePublicConfig(propId!, config);
+    if (config.publicHotspots.some((entry) => entry.id === selectedEvidenceId)) {
+      config = await updatePublicConfig(propId!, (current) => ({
+        ...current,
+        publicHotspots: current.publicHotspots.map((entry) =>
+          entry.id === selectedEvidenceId ? { ...entry, title, category, description } : entry
+        )
+      }));
     }
   } else {
     if (role === "PLAYER" && !isPlayerAnnotation) return setStatus("Você só pode editar as anotações públicas que criou.");
-    const index = config.publicHotspots.findIndex((entry) => entry.id === selectedEvidenceId);
-    if (index < 0) return;
-    const shared = config.publicHotspots[index];
-    config.publicHotspots[index] = { ...shared, title, category, description };
+    config = await updatePublicConfig(propId!, (current) => ({
+      ...current,
+      publicHotspots: current.publicHotspots.map((entry) =>
+        entry.id === selectedEvidenceId ? { ...entry, title, category, description } : entry
+      )
+    }));
+    const shared = config.publicHotspots.find((entry) => entry.id === selectedEvidenceId);
+    if (!shared) {
+      closeEvidenceEditor();
+      return setStatus("Esta evidência foi removida por outro participante.");
+    }
     if (role === "GM") {
       let local = privateData.hotspots.find((entry) => entry.id === selectedEvidenceId);
       if (!local) {
@@ -414,35 +450,44 @@ async function saveEvidence(): Promise<void> {
       }
       await PrivateStore.save(propId!, privateData);
     }
-    await savePublicConfig(propId!, config);
   }
-  fillEvidenceEditor(getAllVisibleHotspots().find((entry) => entry.id === selectedEvidenceId)!, true);
+
+  const updated = getAllVisibleHotspots().find((entry) => entry.id === selectedEvidenceId);
+  if (updated) fillEvidenceEditor(updated, true);
   setStatus("Evidência salva.");
   renderHotspots();
 }
 
 async function togglePublishEvidence(): Promise<void> {
   if (role !== "GM" || !selectedEvidenceId) return;
-  let local = privateData.hotspots.find((entry) => entry.id === selectedEvidenceId);
-  const index = config.publicHotspots.findIndex((entry) => entry.id === selectedEvidenceId);
-  if (index >= 0) {
-    const shared = config.publicHotspots.splice(index, 1)[0];
+  let local = privateData.hotspots.find((hotspot) => hotspot.id === selectedEvidenceId);
+  const shared = config.publicHotspots.find((hotspot) => hotspot.id === selectedEvidenceId);
+
+  if (shared) {
+    config = await updatePublicConfig(propId!, (current) => ({
+      ...current,
+      publicHotspots: current.publicHotspots.filter((hotspot) => hotspot.id !== selectedEvidenceId)
+    }));
     if (!local) {
       local = { ...shared, privateNote: "", status: "draft", updatedAt: Date.now() };
       privateData.hotspots.push(local);
     } else local.status = "draft";
-    await savePublicConfig(propId!, config);
     await PrivateStore.save(propId!, privateData);
     setStatus("Evidência ocultada; nota privada preservada neste dispositivo.");
   } else {
     if (!local) return;
-    config.publicHotspots.push({
+    const published: PublicHotspot = {
       id: local.id, position: local.position, nodeName: local.nodeName,
       category: local.category, title: local.title, description: local.description,
       status: "revealed", color: local.color, createdAt: local.createdAt, author: local.author
-    });
+    };
+    config = await updatePublicConfig(propId!, (current) => ({
+      ...current,
+      publicHotspots: current.publicHotspots.some((hotspot) => hotspot.id === published.id)
+        ? current.publicHotspots
+        : [...current.publicHotspots, published]
+    }));
     local.status = "revealed";
-    await savePublicConfig(propId!, config);
     await PrivateStore.save(propId!, privateData);
     setStatus("Evidência publicada para todos os participantes da sala.");
   }
@@ -453,15 +498,20 @@ async function togglePublishEvidence(): Promise<void> {
 
 async function deleteEvidence(): Promise<void> {
   if (!selectedEvidenceId) return;
+  const deletingId = selectedEvidenceId;
   if (role === "GM" && selectedEvidenceSource === "private") {
-    privateData.hotspots = privateData.hotspots.filter((entry) => entry.id !== selectedEvidenceId);
-    config.publicHotspots = config.publicHotspots.filter((entry) => entry.id !== selectedEvidenceId);
+    privateData.hotspots = privateData.hotspots.filter((entry) => entry.id !== deletingId);
     await PrivateStore.save(propId!, privateData);
-    await savePublicConfig(propId!, config);
+    config = await updatePublicConfig(propId!, (current) => ({
+      ...current,
+      publicHotspots: current.publicHotspots.filter((entry) => entry.id !== deletingId)
+    }));
   } else {
     if (role === "PLAYER" && !isPlayerAnnotation) return;
-    config.publicHotspots = config.publicHotspots.filter((entry) => entry.id !== selectedEvidenceId);
-    await savePublicConfig(propId!, config);
+    config = await updatePublicConfig(propId!, (current) => ({
+      ...current,
+      publicHotspots: current.publicHotspots.filter((entry) => entry.id !== deletingId)
+    }));
   }
   closeEvidenceEditor();
   renderHotspots();
@@ -503,8 +553,10 @@ async function onCanvasPick(event: PointerEvent): Promise<void> {
         title: "Nova anotação", description: "", status: "revealed", color: "#7f9fa8",
         createdAt: Date.now(), author: await OBR.player.getName()
       };
-      config.publicHotspots.push(hotspot);
-      await savePublicConfig(propId!, config);
+      config = await updatePublicConfig(propId!, (current) => ({
+        ...current,
+        publicHotspots: [...current.publicHotspots.filter((entry) => entry.id !== hotspot.id), hotspot]
+      }));
       selectedEvidenceSource = "public";
       isPlayerAnnotation = true;
       selectedEvidenceId = id;
@@ -525,8 +577,10 @@ async function onCanvasPick(event: PointerEvent): Promise<void> {
       if (interactionMode === "calibrate" && role === "GM") {
         const known = Number(window.prompt("Informe a distância real entre os pontos em centímetros:"));
         if (Number.isFinite(known) && known > 0 && distance > 0) {
-          config.calibrationCmPerUnit = known / distance;
-          await savePublicConfig(propId!, config);
+          config = await updatePublicConfig(propId!, (current) => ({
+            ...current,
+            calibrationCmPerUnit: known / distance
+          }));
           setStatus(`Escala calibrada: ${known.toLocaleString("pt-BR")} cm correspondem a ${distance.toFixed(3)} unidades do modelo.`);
         } else setStatus("Calibração cancelada ou valor inválido.");
       } else {
@@ -586,8 +640,8 @@ function setObjectTransformMode(mode: "inspect" | "translate" | "rotate" | "scal
 async function saveObjectTransform(): Promise<void> {
   if (role !== "GM" || !controller) return;
   try {
-    config.modelTransform = controller.getModelTransform();
-    await savePublicConfig(propId!, config);
+    const modelTransform = controller.getModelTransform();
+    config = await updatePublicConfig(propId!, (current) => ({ ...current, modelTransform }));
     setStatus("Transformação 3D salva no prop. Os jogadores verão a mesma posição, rotação e escala ao abrir.");
   } catch (error) {
     setStatus(error instanceof Error ? error.message : "Não foi possível salvar a transformação 3D.");
@@ -679,14 +733,85 @@ async function sharePerspective(): Promise<void> {
   setStatus("Perspectiva enviada aos outros participantes conectados.");
 }
 
+function assetIdentity(value: PublicPropConfig): string {
+  return JSON.stringify([value.asset.source, value.asset.uri ?? "", value.asset.revision ?? ""]);
+}
+
 function installSubscriptions(): void {
   unsubscribeItems = OBR.scene.items.onChange((items) => {
-    const exists = items.some((candidate) => candidate.id === propId && candidate.layer === "PROP");
-    if (!exists) {
+    const updated = items.find((candidate) => candidate.id === propId && candidate.layer === "PROP");
+    if (!updated) {
+      assetLoadGeneration += 1;
       controller?.dispose();
+      controller = undefined;
       showError(root, "Prop removido", "O item original foi removido ou saiu da layer PROP enquanto a inspeção estava aberta.");
+      return;
+    }
+
+    const nextConfig = readPublicConfig(updated.metadata);
+    if (JSON.stringify(nextConfig) === JSON.stringify(config)) {
+      item = updated;
+      return;
+    }
+
+    const previousConfig = config;
+    const assetChanged = assetIdentity(previousConfig) !== assetIdentity(nextConfig);
+    item = updated;
+    config = nextConfig;
+
+    if (role !== "GM" && !config.sharingPolicy.allowPlayerInspection) {
+      assetLoadGeneration += 1;
+      controller?.dispose();
+      controller = undefined;
+      showError(root, "Inspeção não autorizada", "O mestre desabilitou a inspeção deste prop para jogadores.");
+      return;
+    }
+
+    const title = document.querySelector<HTMLElement>("#prop-title");
+    if (title) title.textContent = config.investigativeName || getItemLabel(item);
+
+    if (assetChanged) {
+      void loadAsset();
+      return;
+    }
+
+    if (JSON.stringify(previousConfig.modelTransform) !== JSON.stringify(config.modelTransform)) {
+      controller?.setModelTransform(config.modelTransform);
+    }
+    if (previousConfig.viewerDefaults.lighting !== config.viewerDefaults.lighting) {
+      controller?.setLighting(config.viewerDefaults.lighting);
+      const lighting = document.querySelector<HTMLSelectElement>("#lighting-select");
+      if (lighting) lighting.value = config.viewerDefaults.lighting;
+    }
+    if (previousConfig.viewerDefaults.background !== config.viewerDefaults.background) {
+      controller?.setBackground(config.viewerDefaults.background);
+    }
+    if (previousConfig.viewerDefaults.autoRotate !== config.viewerDefaults.autoRotate) {
+      controller?.setAutoRotate(config.viewerDefaults.autoRotate);
+    }
+    if (previousConfig.viewerDefaults.projection !== config.viewerDefaults.projection) {
+      controller?.setProjection(config.viewerDefaults.projection);
+      const projection = document.querySelector<HTMLButtonElement>('[data-action="projection"]');
+      if (projection) projection.textContent = config.viewerDefaults.projection === "perspective" ? "Perspectiva" : "Ortográfica";
+    }
+    controller?.setOrbitEnabled(role === "GM" || config.sharingPolicy.allowPlayerCameraControl);
+
+    const addButton = document.querySelector<HTMLButtonElement>("#add-evidence");
+    if (addButton) addButton.hidden = role !== "GM" && !config.sharingPolicy.allowPlayerAnnotations;
+    renderHotspots();
+    if (selectedEvidenceId) {
+      const selected = getAllVisibleHotspots().find((entry) => entry.id === selectedEvidenceId);
+      if (!selected) closeEvidenceEditor();
+      else {
+        const canEdit = role === "GM" || (
+          role === "PLAYER" && "author" in selected &&
+          selected.author === playerName && config.sharingPolicy.allowPlayerAnnotations
+        );
+        fillEvidenceEditor(selected, canEdit);
+      }
     }
   });
+
   unsubscribeBroadcast = OBR.broadcast.onMessage(BROADCAST_CHANNEL, (event) => {
     const data = event.data as any;
     if (!data || data.version !== 1 || data.type !== "camera" || data.propId !== propId || !data.state) return;
@@ -710,7 +835,7 @@ function cleanup(): void {
   viewerObserver?.disconnect();
   viewerObserver = undefined;
   controller?.dispose();
-  if (privateAssetUrl) URL.revokeObjectURL(privateAssetUrl);
+  privateAssetUrl = undefined;
 }
 
 function setDiagnostic(message: string): void {

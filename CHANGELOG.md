@@ -1,5 +1,19 @@
 # Changelog
 
+## 1.1.1
+
+- Corrigido teste de validação de hotspots para fornecer todos os campos obrigatórios do schema.
+- Corrigido reenquadramento da câmera após aplicar transformações 3D salvas; a câmera acompanha o novo centro do objeto.
+- Corrigidos os vetores de orientação das vistas superior/inferior e o reset da câmera.
+- Corrigido deslocamento de componentes em hierarquias GLTF aninhadas.
+- Sincronizadas alterações de transformação, configuração e evidências em visualizadores já abertos.
+- Atualizações de metadata agora partem do item corrente e aplicam alterações parciais para reduzir sobrescritas concorrentes.
+- IndexedDB agora confirma gravações somente após o fim da transação.
+- Arquivos locais foram versionados por revisão; troca e remoção do preview preservam o arquivo anterior até a gravação do novo metadata.
+- Upload local restrito a GLB autocontido; GLTF remoto continua disponível por HTTPS.
+- Corrigido descarte de modelos/texturas que terminam de carregar após o fechamento do visualizador.
+- Corrigido descarte de recursos GPU e materiais duplicados.
+
 ## 1.1.0 — 2026-12-03
 
 - Adicionado modo de transformação direta do objeto 3D via Three.js TransformControls.

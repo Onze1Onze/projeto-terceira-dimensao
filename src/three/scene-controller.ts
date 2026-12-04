@@ -3,7 +3,7 @@ import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import type { LightingPreset, ModelTransform } from "../core/schema";
 import { TransformControls } from "three/addons/controls/TransformControls.js";
-import { fitCameraToObject, projectPointToLocal } from "./geometry";
+import { fitCameraToObject, projectPointToLocal, preserveCameraOffsetWhenObjectMoves } from "./geometry";
 
 export interface PickResult {
   kind: "surface" | "hotspot";
@@ -15,6 +15,26 @@ export interface PickResult {
 
 export interface ComponentInfo { id: number; name: string; visible: boolean }
 export type TransformMode = "inspect" | "translate" | "rotate" | "scale";
+
+function disposeObjectTree(root: THREE.Object3D): void {
+  const geometries = new Set<THREE.BufferGeometry>();
+  const materials = new Set<THREE.Material>();
+  const textures = new Set<THREE.Texture>();
+  root.traverse((object) => {
+    if (!(object instanceof THREE.Mesh)) return;
+    geometries.add(object.geometry);
+    const objectMaterials = Array.isArray(object.material) ? object.material : [object.material];
+    for (const material of objectMaterials) {
+      materials.add(material);
+      for (const value of Object.values(material)) {
+        if (value instanceof THREE.Texture) textures.add(value);
+      }
+    }
+  });
+  for (const texture of textures) texture.dispose();
+  for (const material of materials) material.dispose();
+  for (const geometry of geometries) geometry.dispose();
+}
 
 export class SceneController {
   readonly renderer: THREE.WebGLRenderer;
@@ -34,7 +54,6 @@ export class SceneController {
   readonly ambientLight: THREE.HemisphereLight;
   private readonly mount: HTMLElement;
   private readonly resizeObserver: ResizeObserver;
-  private readonly originalMaterials = new Map<THREE.Mesh, THREE.Material | THREE.Material[]>();
   private readonly meshPositions = new Map<THREE.Mesh, THREE.Vector3>();
   private animationFrame = 0;
   private previousFrame = 0;
@@ -153,15 +172,22 @@ export class SceneController {
     const loader = new GLTFLoader();
     const gltf = await loader.loadAsync(url);
     const content = gltf.scene ?? gltf.scenes[0];
+    if (this.destroyed) {
+      if (content) disposeObjectTree(content);
+      throw new Error("O visualizador foi fechado durante o carregamento do modelo.");
+    }
     if (!content) throw new Error("O arquivo GLTF não possui uma cena principal.");
     content.traverse((object) => {
       if (object instanceof THREE.Mesh) {
         object.castShadow = false;
         object.receiveShadow = false;
-        this.originalMaterials.set(object, object.material);
+        const previousMaterials = Array.isArray(object.material) ? object.material : [object.material];
         object.material = Array.isArray(object.material)
           ? object.material.map((material) => material.clone())
           : object.material.clone();
+        // The cloned materials now own the mesh references. Dispose the
+        // unused originals, but leave their shared textures to the clones.
+        for (const material of previousMaterials) material.dispose();
       }
     });
     this.root.add(content);
@@ -186,6 +212,10 @@ export class SceneController {
   async loadImage(url: string): Promise<void> {
     this.clearModel();
     const texture = await new THREE.TextureLoader().loadAsync(url);
+    if (this.destroyed) {
+      texture.dispose();
+      throw new Error("O visualizador foi fechado durante o carregamento da imagem.");
+    }
     texture.colorSpace = THREE.SRGBColorSpace;
     const width = texture.image?.naturalWidth || texture.image?.width || 1;
     const height = texture.image?.naturalHeight || texture.image?.height || 1;
@@ -207,12 +237,7 @@ export class SceneController {
   private clearMarkers(): void {
     for (const child of [...this.markerRoot.children]) {
       this.markerRoot.remove(child);
-      child.traverse((object) => {
-        if (!(object instanceof THREE.Mesh)) return;
-        object.geometry.dispose();
-        const materials = Array.isArray(object.material) ? object.material : [object.material];
-        for (const material of materials) material.dispose();
-      });
+      disposeObjectTree(child);
     }
   }
 
@@ -227,21 +252,9 @@ export class SceneController {
     for (const child of [...this.root.children]) {
       if (child === this.markerRoot) continue;
       this.root.remove(child);
-      child.traverse((object) => {
-        if (object instanceof THREE.Mesh) {
-          object.geometry?.dispose();
-          const materials = Array.isArray(object.material) ? object.material : [object.material];
-          for (const material of materials) {
-            for (const value of Object.values(material)) {
-              if (value instanceof THREE.Texture) value.dispose();
-            }
-            material.dispose();
-          }
-        }
-      });
+      disposeObjectTree(child);
     }
     this.clearMarkers();
-    this.originalMaterials.clear();
     this.meshPositions.clear();
     this.mixer?.stopAllAction();
     this.mixer = undefined;
@@ -348,6 +361,8 @@ export class SceneController {
     );
     this.manipulationRoot.scale.set(...transform.scale);
     this.manipulationRoot.updateMatrixWorld(true);
+    this.manipulationRoot.updateMatrixWorld(true);
+    preserveCameraOffsetWhenObjectMoves(this.camera, this.root, this.controls.target);
     this.transformControls.getHelper().updateMatrixWorld(true);
   }
   resetModelTransform(): void {
@@ -383,12 +398,14 @@ export class SceneController {
       const span = this.radius * 1.25;
       const next = new THREE.OrthographicCamera(-span * aspect, span * aspect, span, -span, 0.001, Math.max(1000, this.radius * 100));
       next.position.copy(position);
+      next.up.copy(current.up);
       next.lookAt(target);
       (this.controls as any).object = next;
       this.camera = next;
     } else {
       const next = new THREE.PerspectiveCamera(38, width / height, 0.001, Math.max(1000, this.radius * 100));
       next.position.copy(position);
+      next.up.copy(current.up);
       next.lookAt(target);
       (this.controls as any).object = next;
       this.camera = next;
@@ -406,12 +423,22 @@ export class SceneController {
       left: new THREE.Vector3(-1, 0, 0), right: new THREE.Vector3(1, 0, 0),
       top: new THREE.Vector3(0, 1, 0), bottom: new THREE.Vector3(0, -1, 0)
     };
+    if (view === "top") this.camera.up.set(0, 0, -1);
+    else if (view === "bottom") this.camera.up.set(0, 0, 1);
+    else this.camera.up.set(0, 1, 0);
     this.camera.position.copy(target).add(vectors[view].multiplyScalar(distance));
+    this.camera.lookAt(target);
     this.controls.target.copy(target);
+    this.camera.updateMatrixWorld(true);
     this.controls.update();
   }
 
-  resetCamera(): void { this.radius = Math.max(this.radius, 0.01); fitCameraToObject(this.camera, this.root, this.controls.target); this.controls.update(); }
+  resetCamera(): void {
+    this.radius = Math.max(this.radius, 0.01);
+    this.camera.up.set(0, 1, 0);
+    fitCameraToObject(this.camera, this.root, this.controls.target);
+    this.controls.update();
+  }
 
   setWireframe(enabled: boolean): void {
     this.displayWireframe = enabled;
@@ -435,17 +462,30 @@ export class SceneController {
 
   setExploded(amount: number): void {
     if (!this.meshPositions.size) this.captureBasePositions();
+    const safeAmount = THREE.MathUtils.clamp(amount, 0, 1);
+    this.root.updateWorldMatrix(true, true);
     const bounds = new THREE.Box3().setFromObject(this.root);
-    const center = bounds.getCenter(new THREE.Vector3());
-    const centerLocal = this.root.worldToLocal(center.clone());
+    if (bounds.isEmpty()) return;
+    const centerWorld = bounds.getCenter(new THREE.Vector3());
+    const centerLocal = this.root.worldToLocal(centerWorld.clone());
     for (const [mesh, original] of this.meshPositions) {
-      mesh.updateWorldMatrix(true, false);
+      const parent = mesh.parent;
+      if (!parent) continue;
+      parent.updateWorldMatrix(true, false);
       const sphere = mesh.geometry.boundingSphere ?? (mesh.geometry.computeBoundingSphere(), mesh.geometry.boundingSphere);
       if (!sphere) continue;
-      const worldCenter = sphere.center.clone().applyMatrix4(mesh.matrixWorld);
-      const localCenter = this.root.worldToLocal(worldCenter);
-      const direction = localCenter.sub(centerLocal).normalize();
-      mesh.position.copy(original).add(direction.multiplyScalar(amount * this.radius * 0.55));
+      mesh.updateWorldMatrix(true, false);
+      const meshWorld = sphere.center.clone().applyMatrix4(mesh.matrixWorld);
+      const meshLocal = this.root.worldToLocal(meshWorld);
+      const directionLocal = meshLocal.sub(centerLocal).normalize();
+      if (directionLocal.lengthSq() === 0) {
+        mesh.position.copy(original);
+        continue;
+      }
+      const directionWorld = directionLocal.transformDirection(this.root.matrixWorld);
+      const baseWorldPosition = original.clone().applyMatrix4(parent.matrixWorld);
+      const targetWorldPosition = baseWorldPosition.add(directionWorld.multiplyScalar(safeAmount * this.radius * 0.55));
+      mesh.position.copy(parent.worldToLocal(targetWorldPosition));
     }
   }
 

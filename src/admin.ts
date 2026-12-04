@@ -1,7 +1,7 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./styles/admin.css";
 import { defaultPublicConfig, isValidHttpsAsset, readPublicConfig, type PublicPropConfig } from "./core/schema";
-import { escapeHtml, getItemLabel, getRole, savePublicConfig, showError } from "./core/obr";
+import { escapeHtml, getItemLabel, getRole, updatePublicConfig, showError } from "./core/obr";
 import { PrivateStore } from "./core/private-store";
 
 const root = document.querySelector<HTMLElement>("#app")!;
@@ -33,9 +33,9 @@ function renderShell(): void {
           <label class="field-label" for="asset-url">URL pública HTTPS (GLB / glTF)</label>
           <input id="asset-url" class="control" type="url" placeholder="https://…/evidencia.glb" />
           <div class="button-row"><button id="save-url" class="button button-secondary">Associar URL</button><button id="clear-asset" class="button button-quiet">Remover vínculo</button></div>
-          <label class="field-label" for="asset-file">Preview local GLB / glTF</label>
-          <input id="asset-file" class="control file-control" type="file" accept=".glb,.gltf,model/gltf-binary,model/gltf+json" />
-          <p class="field-help">O arquivo local é guardado apenas neste navegador e não é distribuído aos jogadores. Para multiplayer, hospede o modelo em HTTPS com CORS habilitado.</p>
+          <label class="field-label" for="asset-file">Preview local GLB</label>
+          <input id="asset-file" class="control file-control" type="file" accept=".glb,model/gltf-binary" />
+          <p class="field-help">O preview local aceita GLB autocontido e fica apenas neste navegador. GLTF com arquivos externos deve ser hospedado em HTTPS, com caminhos relativos e CORS habilitado.</p>
           <div class="divider"></div>
           <span class="field-label">PERMISSÕES DA MESA</span>
           <label class="check-row"><input id="allow-inspection" type="checkbox" /><span>Permitir que jogadores inspecionem este prop</span></label>
@@ -102,7 +102,7 @@ function readForm(): PublicPropConfig {
   return {
     ...config,
     schemaVersion: 1,
-    assetRevision: (config.assetRevision || 0) + 1,
+    assetRevision: config.assetRevision || 1,
     investigativeName: document.querySelector<HTMLInputElement>("#investigative-name")!.value.trim(),
     description: document.querySelector<HTMLTextAreaElement>("#prop-description")!.value.trim(),
     sharingPolicy: {
@@ -121,8 +121,15 @@ function readForm(): PublicPropConfig {
 
 async function persist(next: PublicPropConfig, message: string): Promise<void> {
   if (!selected) return;
-  await savePublicConfig(selected.id, next);
-  config = next;
+  config = await updatePublicConfig(selected.id, (current) => ({
+    ...current,
+    assetRevision: next.assetRevision,
+    investigativeName: next.investigativeName,
+    description: next.description,
+    asset: next.asset,
+    sharingPolicy: next.sharingPolicy,
+    viewerDefaults: next.viewerDefaults
+  }));
   const fresh = await OBR.scene.items.getItems([selected.id]);
   selected = fresh[0] ?? selected;
   const status = document.querySelector<HTMLElement>("#save-status");
@@ -137,10 +144,14 @@ async function associateUrl(): Promise<void> {
     return;
   }
   try {
+    const previousLocalRevision = config.asset.source === "local" ? config.asset.revision : undefined;
     const next = readForm();
+    next.assetRevision = (config.assetRevision || 0) + 1;
     next.asset = { source: "url", uri: url, label: url.split("/").pop() || "Modelo remoto" };
-    await PrivateStore.removeLocalAsset(selected.id);
     await persist(next, "URL associada. Verifique o acesso CORS do servidor.");
+    try { await PrivateStore.removeLocalAsset(selected.id, previousLocalRevision); } catch (cleanupError) {
+      console.warn("LENTE 3D: não foi possível limpar o preview local anterior", cleanupError);
+    }
     savedLocalAsset = false;
     document.querySelector<HTMLElement>("#asset-state")!.textContent = "URL compartilhável";
   } catch (error) { document.querySelector<HTMLElement>("#save-status")!.textContent = error instanceof Error ? error.message : "Falha ao associar URL."; }
@@ -151,17 +162,28 @@ async function storeLocalFile(event: Event): Promise<void> {
   const input = event.currentTarget as HTMLInputElement;
   const file = input.files?.[0];
   if (!file) return;
-  const validName = /\.(glb|gltf)$/i.test(file.name);
+  const validName = /\.glb$/i.test(file.name);
   if (!validName || file.size > 100 * 1024 * 1024) {
-    document.querySelector<HTMLElement>("#save-status")!.textContent = "Selecione GLB/glTF de até 100 MB.";
+    document.querySelector<HTMLElement>("#save-status")!.textContent = "Selecione um arquivo GLB autocontido de até 100 MB.";
     input.value = "";
     return;
   }
+  const revision = globalThis.crypto?.randomUUID?.() ?? `${Date.now()}-${Math.random().toString(16).slice(2)}`;
+  const previousLocalRevision = config.asset.source === "local" ? config.asset.revision : undefined;
   try {
-    await PrivateStore.saveLocalAsset(selected.id, file);
-    const next = readForm();
-    next.asset = { source: "local", label: file.name, revision: `${file.size}-${file.lastModified}` };
-    await persist(next, "Preview local salvo neste navegador; não compartilhado com a sala.");
+    await PrivateStore.saveLocalAsset(selected.id, revision, file);
+    try {
+      const next = readForm();
+      next.assetRevision = (config.assetRevision || 0) + 1;
+      next.asset = { source: "local", label: file.name, revision };
+      await persist(next, "Preview local salvo neste navegador; não compartilhado com a sala.");
+    } catch (saveError) {
+      await PrivateStore.removeLocalAsset(selected.id, revision);
+      throw saveError;
+    }
+    try { await PrivateStore.removeLocalAsset(selected.id, previousLocalRevision); } catch (cleanupError) {
+      console.warn("LENTE 3D: não foi possível limpar o preview local anterior", cleanupError);
+    }
     document.querySelector<HTMLElement>("#asset-state")!.textContent = "Preview somente local";
     savedLocalAsset = true;
   } catch (error) { document.querySelector<HTMLElement>("#save-status")!.textContent = error instanceof Error ? error.message : "Falha ao guardar arquivo local."; }
@@ -170,10 +192,14 @@ async function storeLocalFile(event: Event): Promise<void> {
 async function clearAsset(): Promise<void> {
   if (!selected) return;
   try {
-    await PrivateStore.removeLocalAsset(selected.id);
+    const previousLocalRevision = config.asset.source === "local" ? config.asset.revision : undefined;
     const next = readForm();
+    next.assetRevision = (config.assetRevision || 0) + 1;
     next.asset = { source: "none" };
     await persist(next, "Vínculo removido.");
+    try { await PrivateStore.removeLocalAsset(selected.id, previousLocalRevision); } catch (cleanupError) {
+      console.warn("LENTE 3D: não foi possível limpar o preview local removido", cleanupError);
+    }
     document.querySelector<HTMLInputElement>("#asset-url")!.value = "";
     document.querySelector<HTMLElement>("#asset-state")!.textContent = "Sem modelo associado";
     savedLocalAsset = false;

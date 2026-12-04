@@ -46,3 +46,23 @@ export function restoreLocalPoint(root: THREE.Object3D, point: [number, number, 
 export function isFinitePoint(point: unknown): point is [number, number, number] {
   return Array.isArray(point) && point.length === 3 && point.every((value) => typeof value === "number" && Number.isFinite(value));
 }
+
+/**
+ * Moves the camera and its orbit target by the same delta as the object's
+ * world-space center. This preserves the current viewing direction/distance
+ * when a persisted object transform changes its position.
+ */
+export function preserveCameraOffsetWhenObjectMoves(
+  camera: THREE.Camera,
+  object: THREE.Object3D,
+  controlsTarget: THREE.Vector3
+): void {
+  object.updateWorldMatrix(true, true);
+  const bounds = new THREE.Box3().setFromObject(object);
+  if (bounds.isEmpty()) return;
+  const nextTarget = bounds.getCenter(new THREE.Vector3());
+  const delta = nextTarget.sub(controlsTarget);
+  camera.position.add(delta);
+  controlsTarget.add(delta);
+  camera.updateMatrixWorld(true);
+}
