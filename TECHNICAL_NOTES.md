@@ -24,8 +24,8 @@
 
 ## Deploy do Owlbear
 
-Manifest de instalação 1.1.3:
-`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/manifest.json`
+Manifest de instalação 1.1.4:
+`https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v1.1.4/manifest.json`
 
 O manifesto é o único endereço que deve ser inserido no fluxo de instalação de extensões Owlbear. Não deve ser inserido no campo de asset 3D. O campo de asset recebe uma URL direta HTTPS para GLB/GLTF. A validação rejeita extensões de documento, script e imagem, mantendo endpoints sem extensão permitidos. O CI também testa Content-Type HTTP de manifest, index.html, background.html, viewer.html e SVG antes de aprovar a publicação.
 
@@ -42,7 +42,14 @@ A expressão `/project/version/file.js` pertence a um padrão de CDN de scripts 
 - Marcadores de evidência não contaminam os bounding boxes.
 - Imagem 2D continua plano 2.5D; transformação volumétrica exige GLB/GLTF.
 
-## Hospedagem estática e MIME types\n\n- O jsDelivr entrega arquivos HTML com `Content-Type: text/plain`; isso provoca a exibição literal do fonte HTML em iframes e não é um erro de Vite ou de Owlbear.\n- rawcdn.githack.com entrega MIME types apropriados e `Access-Control-Allow-Origin: *` para seus recursos. O manifesto e recursos são fixados na tag `v1.1.4`.\n- O workflow cria a tag apontando para o commit do branch `lente3d-v1.1.4`, e testa as respostas HTTP reais antes de finalizar.\n- Limitação operacional: rawcdn.githack é um CDN comunitário gratuito, sem SLA ou garantia de uptime.\n\n## Persistência
+## Hospedagem estática e MIME types
+
+- O jsDelivr entrega arquivos HTML com `Content-Type: text/plain`; isso provoca a exibição literal do fonte HTML em iframes e não é um erro de Vite ou de Owlbear.
+- rawcdn.githack.com entrega MIME types apropriados e `Access-Control-Allow-Origin: *` para seus recursos. O manifesto e recursos são fixados na tag `v1.1.4`.
+- O workflow cria a tag apontando para o commit do branch `lente3d-v1.1.4`, e testa as respostas HTTP reais antes de finalizar.
+- Limitação operacional: rawcdn.githack é um CDN comunitário gratuito, sem SLA ou garantia de uptime.
+
+## Persistência
 
 - Namespace: `com.onze1onze.lente3d/prop`.
 - Schema: `1`.
@@ -71,4 +78,4 @@ A expressão `/project/version/file.js` pertence a um padrão de CDN de scripts 
 
 ## QA
 
-A validação automatizada da versão 1.1.3 é executada no GitHub Actions. Deve incluir typecheck, testes unitários, geração do manifesto absoluto, verificação de arquivos, npm audit e publicação de build. A confirmação HTTP do jsDelivr e o teste funcional no Owlbear ainda devem ser tratados separadamente da aprovação do CI.
+A validação automatizada da versão 1.1.4 foi executada no GitHub Actions: typecheck, 15 testes unitários, build, npm audit, publicação da branch e da tag, e teste HTTP real dos Content-Types de manifesto, páginas HTML e SVG. Ainda é necessário o teste funcional dentro de uma sala Owlbear real.
