@@ -1,5 +1,13 @@
 # Changelog
 
+## 1.1.5
+
+- Visualizador do prop simplificado para ocupar toda a tela, com apenas o botão “Voltar”.
+- Removidas barras, painéis, abas, dicas, indicadores e ferramentas do visualizador; a inspeção usa somente os controles naturais de câmera por mouse/toque.
+- Removidos os marcadores visuais de evidências do viewport e o GridHelper do Three.js.
+- Botão “Voltar” fecha o modal de inspeção do Owlbear e retorna à mesa.
+
+
 ## 1.1.4
 
 - Corrigida a renderização do popover no Owlbear: arquivos HTML saem agora por um CDN que devolve o MIME correto `text/html`.

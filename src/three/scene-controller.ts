@@ -122,7 +122,6 @@ export class SceneController {
     this.rimLight = new THREE.DirectionalLight(0xffffff, 1.4);
     this.rimLight.position.set(1, 3, -4);
     this.scene.add(this.ambientLight, this.keyLight, this.fillLight, this.rimLight);
-    this.scene.add(new THREE.GridHelper(5, 20, 0x3f4144, 0x2a2c2f));
     this.root.name = "LENTE3D_ROOT";
     this.manipulationRoot.name = "LENTE3D_OBJECT_TRANSFORM";
     this.markerRoot.name = "LENTE3D_MARKERS";
