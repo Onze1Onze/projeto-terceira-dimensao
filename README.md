@@ -1,11 +1,15 @@
 # Projeto Terceira Dimensão — LENTE 3D
 
-Extensão investigativa para Owlbear Rodeo 2.x. O pacote-fonte completo e o workflow de publicação ficam versionados neste repositório.
+Repositório destinado à extensão investigativa LENTE 3D para Owlbear Rodeo 2.x.
 
-## Instalação no Owlbear Rodeo
+## Situação da publicação
 
-Manifest de produção: `https://Onze1Onze.github.io/projeto-terceira-dimensao/manifest.json` (disponível após a publicação do GitHub Pages).
+O repositório foi inicializado, mas o pacote-fonte da extensão ainda não foi carregado. Por isso, **não existe um manifesto de instalação publicado** e o GitHub Pages ainda não está pronto para servir a extensão.
 
-## Projeto
+## Instalação
 
-Consulte `LENTE-3D-Owlbear-Extension.zip` para o código-fonte integral e o README técnico incluído no pacote.
+A URL de `manifest.json` será informada aqui depois que os arquivos da extensão forem enviados e a publicação do GitHub Pages for validada.
+
+## Pacote-fonte
+
+O pacote `LENTE-3D-Owlbear-Extension.zip` foi produzido na conversa, mas ainda não faz parte deste repositório.
