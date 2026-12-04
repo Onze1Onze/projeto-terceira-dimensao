@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { resolveManifestAsset, normalizeOwlbearManifest } from "../scripts/prepare-manifest.mjs";
 
-const base = "https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/";
+const base = "https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v1.1.4/";
 
 describe("Owlbear deployment manifest", () => {
   it("resolves resources to absolute URLs inside the exact release directory", () => {
@@ -25,7 +25,7 @@ describe("Owlbear deployment manifest", () => {
   it("produces a complete Owlbear manifest with absolute same-release resource URLs", () => {
     const manifest = {
       name: "LENTE 3D",
-      version: "1.1.2",
+      version: "1.1.3",
       manifest_version: 1,
       description: "Inspeção investigativa.",
       icon: "./lente3d.svg",
