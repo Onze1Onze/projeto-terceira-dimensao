@@ -2,42 +2,49 @@
 
 Data: 2026-12-04 (America/Fortaleza)
 
-## Diagnóstico definitivo da tela mostrando HTML como texto
+## Diagnóstico e correção do HTML exibido como texto
 
-A causa foi identificada no Content-Type do host, não no HTML do painel. O bundle Vite foi construído normalmente, mas o serviço jsDelivr entrega arquivos `.html` com `Content-Type: text/plain` por política de segurança. Nesse cenário, o Chromium/Owlbear trata o corpo da resposta como texto e exibe as tags em vez de criar o documento e executar o módulo da página.
+A causa foi confirmada pelo comportamento documentado do jsDelivr: arquivos `.html` são entregues com `Content-Type: text/plain`. O Vite gerava um HTML válido e os bundles existiam; porém, como o CDN dizia ao Chromium que o corpo era texto simples, o iframe do Owlbear exibia as tags literalmente.
 
-Correção 1.1.4:
-- Hospedagem alterada para rawcdn.githack.com, que entrega `text/html` para `.html`, `application/javascript` para `.js`, `text/css` para `.css`, `application/json` para `.json` e `image/svg+xml` para SVG.
-- O serviço fornece `Access-Control-Allow-Origin: *`, necessário para os módulos JavaScript carregados no iframe.
-- Todas as URLs do manifesto usam uma tag Git imutável `v1.1.4`.
-- O workflow publica o build numa branch de release, cria a tag apontando para aquele commit e então executa smoke tests HTTP reais verificando Content-Type do manifest, das páginas HTML e do SVG.
-- O CI falha caso `index.html`, `background.html` ou `viewer.html` sejam novamente servidos como texto simples.
+A versão 1.1.4 migrou todos os recursos da extensão para rawcdn.githack.com, com release imutável via tag Git:
+`https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v1.1.4/manifest.json`
 
-## CI anterior
+O rawcdn serve HTML com `text/html`, módulos JavaScript com MIME JavaScript, CSS com `text/css`, SVG com `image/svg+xml`, JSON com `application/json`, além de `Access-Control-Allow-Origin: *`.
 
-O último CI completo da versão 1.1.3 concluiu com sucesso, mas não testava os Content-Types do host. Esse foi o ponto cego da validação anterior: havia verificação de arquivos na branch e build correto, mas não havia verificação de como o CDN entregava a resposta HTTP ao navegador.
+## CI final validado
 
-## Validação da versão 1.1.4
+Execução: [GitHub Actions run 47256160320](https://github.com/Onze1Onze/projeto-terceira-dimensao/actions/runs/47256160320) — conclusão `success`.
 
-O workflow agora executa:
-1. npm install;
-2. npm audit com nível alto como gate;
-3. typecheck;
-4. testes de schema, geometria e resolução do manifesto;
-5. build com URLs absolutas da release rawcdn;
-6. validação local dos recursos declarados;
-7. upload de artefato;
-8. publicação da branch versionada;
-9. criação da tag imutável v1.1.4;
-10. smoke tests HTTP de Content-Type da resposta de produção.
+- `npm install --no-audit --no-fund`: sucesso.
+- `npm audit --audit-level=high`: sucesso; zero vulnerabilidades reportadas.
+- `npm run typecheck`: sucesso.
+- `npm test`: 15 testes em 3 arquivos, todos aprovados.
+- `npm run build`: sucesso, manifesto gerado para a tag `v1.1.4`.
+- Validação dos 4 campos de recurso do manifesto e existência dos arquivos no build: sucesso.
+- Upload do artefato: sucesso.
+- Publicação da branch `lente3d-v1.1.4`: sucesso.
+- Tag imutável `v1.1.4`: existente e conferida; sua árvore de arquivos é idêntica à da branch de release.
+- Testes HTTP de produção: sucesso.
 
-Registrar o resultado do workflow 1.1.4 depois de sua conclusão. O resultado de build/teste não deve ser confundido com teste da hospedagem até o passo 10 passar.
+### Content-Types recebidos no CDN de produção
 
-## Limites
+O workflow executou requisições HTTP reais com `curl` e validou:
 
-- Ainda é necessário abrir a extensão dentro de uma sala Owlbear real para confirmar o popover visual, o iframe background, o menu contextual e a operação multiplayer.
-- rawcdn.githack é serviço de terceiros gratuito sem garantias de disponibilidade; a release usa tag imutável para cache previsível.
-- Não há backend; notas privadas e previews locais permanecem no navegador do mestre.
+| Recurso | Content-Type recebido | Resultado |
+|---|---|---|
+| `manifest.json` | `application/json; charset=utf-8` | Passou |
+| `index.html` | `text/html; charset=utf-8` | Passou |
+| `background.html` | `text/html; charset=utf-8` | Passou |
+| `viewer.html` | `text/html; charset=utf-8` | Passou |
+| `lente3d.svg` | `image/svg+xml` | Passou |
+
+O workflow usa `curl --fail`; portanto, respostas HTTP 4xx/5xx também fazem o gate falhar. A falha anterior do jsDelivr seria detectada automaticamente por essa checagem.
+
+## Limites restantes
+
+- Não foi feita instalação manual dentro de uma sala Owlbear real neste ambiente. O problema de MIME do host foi testado diretamente por HTTP, mas a inspeção visual e o ciclo completo do SDK ainda requerem teste numa sala.
+- rawcdn.githack é um CDN comunitário gratuito sem garantias de disponibilidade/SLA.
+- O projeto não tem backend; notas privadas e previews locais permanecem no navegador do mestre.
 - GLTF com arquivos externos depende de CORS; o preview local aceita GLB autocontido.
 - Decoders Draco/Meshopt/KTX2, modos UV/térmico/normais e anexos multimídia permanecem fora do escopo.
-- As dependências diretas estão fixadas no package.json, mas ainda não há package-lock.json para travar todas as transitivas.
+- As dependências diretas estão fixadas no `package.json`, mas ainda não há `package-lock.json` para travar todas as transitivas.
