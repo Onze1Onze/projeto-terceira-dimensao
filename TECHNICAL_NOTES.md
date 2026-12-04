@@ -10,6 +10,16 @@
 6. **Asset remoto vs local.** URL HTTPS representa o caminho multiplayer. Um arquivo local é armazenado no IndexedDB e não é anunciado como disponível aos jogadores.
 7. **Fallback honesto.** Um item IMAGE pode ser carregado como plano com textura e nomeado 2.5D. Sem asset há estado vazio acionável; imagem plana nunca é chamada de modelo 3D.
 
+## Toolchain fixada (dezembro de 2026)
+
+- Node.js: `>=22.12.0`.
+- `@owlbear-rodeo/sdk`: `2.3.0`, incluindo as APIs de broadcast usadas para compartilhar a perspectiva.
+- `three` e `@types/three`: `0.187.0`, com versões alinhadas.
+- Vite: `6.4.6`; Vitest: `5.1.2`. Vitest 5 exige Vite 6.4 ou superior e Node 22.12 ou superior.
+- TypeScript: `5.9.3`, mantido fixo para a primeira entrega.
+
+As versões diretas são exatas no `package.json`. Não há `package-lock.json` neste pacote, pois o registry npm não pôde ser acessado durante a implementação; portanto, as dependências transitivas ainda não estão travadas.
+
 ## Persistência
 
 - Namespace: `com.onze1onze.lente3d/prop` em metadata do item.
