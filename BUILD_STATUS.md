@@ -1,31 +1,47 @@
 # Relatório de validação — LENTE 3D
 
-Data: 2026-12-03 (America/Fortaleza)
+Data: 2026-12-04 (America/Fortaleza)
 
-## Verificações concluídas neste ambiente
+## Diagnóstico e correções da versão 1.1.3
 
-- Commit `a3d2d0e`: interface de manipulação direta do objeto com TransformControls, modos mover/rotacionar/escalar, eixos X/Y/Z, espaço local/mundo e persistência opcional da transformação 3D.
+- Confirmada a existência da origem do erro no formato de URL mencionado: a estrutura `/project/version/file.js` é usada pelo CDN OpenFPCDN/FingerprintJS. Essa mensagem não está no código nem nas dependências declaradas da LENTE 3D. Não é o formato de manifesto do Owlbear.
+- O link de instalação do Owlbear deve apontar para um arquivo HTTPS `manifest.json`, conforme a documentação oficial.
+- Identificada uma fragilidade real de implantação: o manifesto distribuído usava caminhos relativos nos campos de recurso. O build agora converte `icon`, `background_url`, `action.icon` e `action.popover` para URLs HTTPS absolutas da mesma release versionada.
+- Criada validação de build para impedir URLs de recurso fora do diretório da release ou arquivos ausentes.
+- Adicionados testes específicos do manifesto e resolução de recursos.
+- Campo de associação de modelos não aceita mais manifestos JSON, páginas, scripts ou imagens como se fossem GLB/GLTF.
+- Corrigido refresh do painel admin para preservar as edições ainda não salvas quando outros itens são atualizados.
+- Tratamento de erro incluído no armazenamento de anotações locais.
+- Novo SVG original de 128 × 128 para o ícone da extensão, mais o SVG do menu contextual.
 
-- Implementado modo de manipulação direta do modelo 3D com gizmos de mover, rotacionar e escalar nos eixos X/Y/Z; órbita da câmera permanece independente.
+## Última validação de CI anterior à 1.1.3
 
-- TypeScript: 10 arquivos `.ts` passaram pela análise sintática/transpilação com o compilador TypeScript global, sem diagnóstico de parsing. Isto não equivale a typecheck semântico.
-- JSON: `package.json`, `tsconfig.json` e `public/manifest.json` foram analisados pelo parser JSON, todos válidos.
-- Empacotamento: `LENTE-3D-Owlbear-Extension.zip` foi testado com `unzip -t`, sem erros de integridade.
+O workflow anterior executado no GitHub (run `47251763527`) concluiu com sucesso:
+- Typecheck: sucesso.
+- Testes existentes: 9 passaram.
+- Build Vite: sucesso.
+- Publicação da branch `gh-pages`: sucesso.
+- Artefato de build: upload concluído.
 
-## Verificações não concluídas
+## Validação da versão 1.1.3
 
-- `npm run typecheck`, `npm test` e `npm run build` não foram executados com sucesso. A instalação das dependências não pôde ser concluída porque este ambiente não conseguiu resolver `registry.npmjs.org` por DNS.
-- `package-lock.json` não foi gerado; as dependências diretas estão fixadas por versão exata em `package.json`, mas a árvore transitiva ainda não está travada por lockfile.
-- A extensão ainda não foi instalada numa sala Owlbear Rodeo real. O menu contextual, o modal, permissões e multiplayer requerem validação dentro do host.
+O workflow novo agora executa:
+1. npm install;
+2. npm audit com falha para vulnerabilidades altas/críticas;
+3. TypeScript typecheck;
+4. Vitest (inclui os testes específicos do manifesto);
+5. Vite build + normalização do manifesto para URLs absolutas;
+6. verificação dos caminhos e arquivos presentes no dist;
+7. upload de artefato;
+8. publicação nas branches `gh-pages` e `lente3d-v1.1.3`.
 
-## Próxima validação automatizada
+O resultado da execução da versão 1.1.3 deve ser anotado após a conclusão do GitHub Actions. A ausência de erro no código local não substitui o teste de publicação.
 
-O workflow `.github/workflows/deploy.yml` executa instalação npm, typecheck, testes e build num runner GitHub Actions com rede. Em seguida publica `dist/` na branch `gh-pages` para distribuição pelo jsDelivr CDN. Essa rota não depende de GitHub Pages.
+## Limites da validação
 
-
-## Correção da publicação 404
-
-- A primeira rota de deploy usava `actions/deploy-pages`, mas o repositório não tinha um site GitHub Pages provisionado; o build passava e o deploy retornava 404.
-- O workflow agora publica diretamente os arquivos estáticos na branch `gh-pages` com `contents: write` e `GITHUB_TOKEN`.
-- Manifest para instalação: `https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@gh-pages/manifest.json`.
-- A branch/CDN só fica pronta depois de uma execução bem-sucedida do workflow.
+- Ainda é necessário instalar a URL do manifesto numa sala Owlbear Rodeo real e verificar o ícone, popover, background, menu contextual, modal, GLB remoto, permissões e sincronização entre jogadores.
+- O acesso HTTP direto ao CDN não pôde ser testado neste ambiente por restrição de resolução DNS. A existência e o conteúdo da branch publicada podem ser verificados pela API do GitHub.
+- O projeto não inclui backend; notas privadas e previews locais ficam no navegador do mestre.
+- O upload local aceita GLB autocontido. GLTF com recursos externos precisa de HTTPS, caminhos relativos e CORS.
+- Decoders Draco/Meshopt/KTX2 e alguns modos avançados de shader não estão implementados.
+- O armazenamento das dependências transitivas ainda não está fixado por package-lock.
