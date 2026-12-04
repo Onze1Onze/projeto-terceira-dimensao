@@ -65,7 +65,7 @@ O workflow `.github/workflows/deploy.yml` executa typecheck, testes e build. Ao 
 
 `https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/manifest.json`
 
-O workflow gera URLs absolutas no manifesto (icon, background_url, action.icon e action.popover), todas fixadas no diretório da mesma release. Os bundles gerados pelo Vite continuam usando caminhos relativos dentro dos próprios HTMLs. A referência `lente3d-v1.1.3` é uma branch de release imutável, separada da branch de deploy automático `gh-pages`.
+O workflow gera URLs absolutas no manifesto (icon, background_url, action.icon e action.popover), todas fixadas no diretório da mesma release. Os bundles gerados pelo Vite continuam usando caminhos relativos dentro dos próprios HTMLs. A referência `lente3d-v1.1.3` é uma branch de release versionada, separada da branch móvel de deploy automático `gh-pages`. O workflow lê a versão do package.json e publica automaticamente no nome correspondente, então o endereço de instalação acompanha o release.
 
 **Importante:** este link é somente o link de instalação da extensão. Não o cole no campo **URL pública HTTPS (GLB / glTF)** dentro do painel da LENTE 3D. Esse campo recebe o endereço direto de um modelo 3D. A versão 1.1.3 bloqueia manifestos JSON, páginas HTML, scripts e imagens para impedir que um link de instalação seja confundido com um modelo 3D.
 
