@@ -21,7 +21,7 @@ Extensão investigativa para Owlbear Rodeo 2.x. Seleciona um prop existente na c
 | Medição de distância e calibração manual | Implementado |
 | Captura PNG e relatório Markdown público | Implementado |
 | Broadcast transitório de perspectiva | Implementado |
-| Deploy automático para GitHub Pages | Workflow incluído; requer habilitar Pages com fonte GitHub Actions |
+| Publicação automática em CDN | Workflow publica o build na branch `gh-pages`; instalação via jsDelivr, sem ativar GitHub Pages |
 
 A transformação do modelo é independente da transformação do item 2D do Owlbear. Mover, rotacionar ou escalar no visualizador não altera posição, rotação ou escala no mapa 2D. O mestre pode clicar em **Salvar transformação** para persistir a transformação 3D no metadata público do prop.
 
@@ -57,17 +57,17 @@ npm run preview
 
 O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone são copiados de `public/`. A build usa caminhos relativos para poder ser publicada em GitHub Pages sob o nome do repositório.
 
-## Publicação no GitHub Pages
+## Publicação e instalação
 
-O workflow `.github/workflows/deploy.yml` constrói e publica `dist/` em cada push para `main`.
+O workflow `.github/workflows/deploy.yml` executa typecheck, testes e build. Ao terminar, publica o conteúdo de `dist/` na branch `gh-pages` usando `GITHUB_TOKEN`. A publicação não depende do serviço GitHub Pages nem de configuração manual em Settings.
 
-1. Abra `Settings → Pages` no repositório.
-2. Em **Build and deployment**, selecione **GitHub Actions** como fonte.
-3. Aguarde o workflow `Deploy LENTE 3D to GitHub Pages` concluir sem erros.
-4. A URL esperada do manifest é `https://onze1onze.github.io/projeto-terceira-dimensao/manifest.json`.
-5. Cadastre essa URL no perfil Owlbear e habilite a extensão na sala.
+**URL do manifest para cadastrar no Owlbear Rodeo:**
 
-O endereço só estará ativo depois que Pages estiver habilitado e o primeiro deploy concluir. Se o nome de usuário ou o slug do repositório mudar, ajuste o endereço.
+`https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@gh-pages/manifest.json`
+
+Os arquivos HTML, JavaScript, CSS e SVG são servidos pelo mesmo diretório CDN; o build usa caminhos relativos para que o manifest resolva os recursos corretamente. O CDN pode manter aliases de branch em cache por até 12 horas; para atualizações imediatas após uma publicação, use o commit da branch `gh-pages` como versão no URL ou aguarde a atualização do cache.
+
+O workflow também mantém um artefato `lente3d-dist` na execução para diagnóstico/recuperação.
 
 ## Associação de modelos
 

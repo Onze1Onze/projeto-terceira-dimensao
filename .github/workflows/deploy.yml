@@ -1,4 +1,4 @@
-name: Deploy LENTE 3D to GitHub Pages
+name: Build and publish LENTE 3D CDN
 
 on:
   push:
@@ -6,48 +6,56 @@ on:
   workflow_dispatch:
 
 permissions:
-  contents: read
-  pages: write
-  id-token: write
+  contents: write
 
 concurrency:
-  group: pages
+  group: lente3d-cdn
   cancel-in-progress: true
 
 jobs:
-  build:
+  build-and-publish:
     runs-on: ubuntu-latest
     steps:
       - name: Checkout
         uses: actions/checkout@v4
+
       - name: Setup Node
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
+
       - name: Install dependencies
         run: npm install
+
       - name: Dependency audit report
         shell: bash
         run: |
           npm audit --json > npm-audit.json || true
           node -e "const r=require('./npm-audit.json'); const entries=Object.entries(r.vulnerabilities || {}); for (const [name, v] of entries) console.log(name + ': ' + v.severity + ' | range=' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable)); if (!entries.length) console.log('No vulnerable packages reported.')"
+
       - name: Typecheck
         run: npm run typecheck
+
       - name: Unit tests
         run: npm test
+
       - name: Build
         run: npm run build
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
+
+      - name: Upload build artifact
+        uses: actions/upload-artifact@v4
         with:
-          path: dist
-  deploy:
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    runs-on: ubuntu-latest
-    needs: build
-    steps:
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
+          name: lente3d-dist
+          path: dist/
+          if-no-files-found: error
+          retention-days: 7
+
+      - name: Publish static build to gh-pages branch
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: gh-pages
+          force_orphan: true
+          commit_message: "deploy: LENTE 3D ${{ github.sha }}"

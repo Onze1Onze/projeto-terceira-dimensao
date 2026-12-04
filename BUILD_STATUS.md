@@ -20,4 +20,12 @@ Data: 2026-12-03 (America/Fortaleza)
 
 ## Próxima validação automatizada
 
-O workflow `.github/workflows/deploy.yml` executa instalação npm, typecheck, testes e build num runner GitHub Actions com rede, e em seguida publica `dist/` no GitHub Pages. A publicação exige habilitar GitHub Actions como fonte em `Settings → Pages`.
+O workflow `.github/workflows/deploy.yml` executa instalação npm, typecheck, testes e build num runner GitHub Actions com rede. Em seguida publica `dist/` na branch `gh-pages` para distribuição pelo jsDelivr CDN. Essa rota não depende de GitHub Pages.
+
+
+## Correção da publicação 404
+
+- A primeira rota de deploy usava `actions/deploy-pages`, mas o repositório não tinha um site GitHub Pages provisionado; o build passava e o deploy retornava 404.
+- O workflow agora publica diretamente os arquivos estáticos na branch `gh-pages` com `contents: write` e `GITHUB_TOKEN`.
+- Manifest para instalação: `https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@gh-pages/manifest.json`.
+- A branch/CDN só fica pronta depois de uma execução bem-sucedida do workflow.
