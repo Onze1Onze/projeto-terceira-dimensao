@@ -1,4 +1,4 @@
-name: Build and publish LENTE 3D CDN
+name: Validate and publish LENTE 3D
 
 on:
   push:
@@ -25,32 +25,36 @@ jobs:
           node-version: 22
 
       - name: Install dependencies
-        run: npm install
+        run: npm install --no-audit --no-fund
 
-      - name: Dependency audit report
-        shell: bash
-        run: |
-          npm audit --json > npm-audit.json || true
-          node -e "const r=require('./npm-audit.json'); const entries=Object.entries(r.vulnerabilities || {}); for (const [name, v] of entries) console.log(name + ': ' + v.severity + ' | range=' + v.range + ' | fix=' + JSON.stringify(v.fixAvailable)); if (!entries.length) console.log('No vulnerable packages reported.')"
+      - name: Dependency security audit
+        run: npm audit --audit-level=high
 
       - name: Typecheck
         run: npm run typecheck
 
-      - name: Unit tests
+      - name: Unit and manifest tests
         run: npm test
 
-      - name: Build
+      - name: Build and generate absolute Owlbear manifest URLs
+        env:
+          LENTE3D_ASSET_BASE_URL: https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/
         run: npm run build
 
-      - name: Upload build artifact
+      - name: Verify generated manifest uses only release-scoped HTTPS URLs
+        shell: bash
+        run: |
+          node -e "const fs=require('fs'); const m=JSON.parse(fs.readFileSync('dist/manifest.json','utf8')); const base='https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/'; for(const u of [m.icon,m.background_url,m.action.icon,m.action.popover]) { if(typeof u!=='string' || !u.startsWith(base)) throw new Error('Invalid manifest resource URL: '+u); } for(const f of ['index.html','viewer.html','background.html','lente3d.svg','inspect.svg']) if(!fs.existsSync('dist/'+f)) throw new Error('Missing dist asset: '+f); console.log('Manifest URLs and entry files verified.');"
+
+      - name: Upload verified build artifact
         uses: actions/upload-artifact@v4
         with:
           name: lente3d-dist
           path: dist/
           if-no-files-found: error
-          retention-days: 7
+          retention-days: 14
 
-      - name: Publish static build to gh-pages branch
+      - name: Publish rolling CDN branch
         uses: peaceiris/actions-gh-pages@v4
         with:
           github_token: ${{ secrets.GITHUB_TOKEN }}
@@ -58,3 +62,12 @@ jobs:
           publish_branch: gh-pages
           force_orphan: true
           commit_message: "deploy: LENTE 3D ${{ github.sha }}"
+
+      - name: Publish versioned Owlbear release
+        uses: peaceiris/actions-gh-pages@v4
+        with:
+          github_token: ${{ secrets.GITHUB_TOKEN }}
+          publish_dir: ./dist
+          publish_branch: lente3d-v1.1.3
+          force_orphan: true
+          commit_message: "release: LENTE 3D 1.1.3 (${{ github.sha }})"
