@@ -1,6 +1,6 @@
 import OBR from "@owlbear-rodeo/sdk";
 import "./styles/admin.css";
-import { defaultPublicConfig, isValidHttpsAsset, readPublicConfig, type PublicPropConfig } from "./core/schema";
+import { defaultPublicConfig, isValidModelAsset, readPublicConfig, type PublicPropConfig } from "./core/schema";
 import { escapeHtml, getItemLabel, getRole, updatePublicConfig, showError } from "./core/obr";
 import { PrivateStore } from "./core/private-store";
 
@@ -139,8 +139,11 @@ async function persist(next: PublicPropConfig, message: string): Promise<void> {
 async function associateUrl(): Promise<void> {
   if (!selected) return;
   const url = document.querySelector<HTMLInputElement>("#asset-url")!.value.trim();
-  if (!isValidHttpsAsset(url)) {
-    document.querySelector<HTMLElement>("#save-status")!.textContent = "Informe uma URL HTTPS válida.";
+  if (!isValidModelAsset(url)) {
+    const pathname = (() => { try { return new URL(url).pathname.toLowerCase(); } catch { return ""; } })();
+    document.querySelector<HTMLElement>("#save-status")!.textContent = pathname.endsWith(".json")
+      ? "Esse endereço aponta para um manifesto JSON, não para um modelo 3D. Use o link do manifesto apenas no cadastro da extensão do Owlbear."
+      : "Informe uma URL HTTPS direta para um modelo GLB/GLTF. Manifestos JSON, páginas HTML, scripts e imagens não são modelos 3D.";
     return;
   }
   try {
@@ -237,13 +240,22 @@ async function boot(): Promise<void> {
       unsubscribeItems = OBR.scene.items.onChange((items) => {
         const oldId = selected?.id;
         props = items.filter((item) => item.layer === "PROP");
-        fillPropSelect();
-        if (oldId && props.some((item) => item.id === oldId)) {
-          const select = document.querySelector<HTMLSelectElement>("#prop-select");
-          if (select) select.value = oldId;
-          selected = props.find((item) => item.id === oldId);
-          if (selected) loadForm(selected);
+        const select = document.querySelector<HTMLSelectElement>("#prop-select")!;
+        const preserved = oldId ? props.find((item) => item.id === oldId) : undefined;
+        select.innerHTML = props.map((item) => `<option value="${escapeHtml(item.id)}">${escapeHtml(getItemLabel(item))} · ${escapeHtml(String(item.id).slice(0, 8))}</option>`).join("");
+        if (preserved) {
+          // Keep unsaved form edits when unrelated scene changes arrive.
+          selected = preserved;
+          select.value = preserved.id;
+        } else {
+          selected = props[0];
+          if (selected) {
+            select.value = selected.id;
+            loadForm(selected);
+          }
         }
+        document.querySelector<HTMLElement>("#config-form")!.hidden = props.length === 0;
+        document.querySelector<HTMLElement>("#empty-state")!.hidden = props.length > 0;
       });
     } catch (error) { showError(root, "Falha ao inicializar", error instanceof Error ? error.message : "Erro desconhecido ao acessar a cena."); }
   });
