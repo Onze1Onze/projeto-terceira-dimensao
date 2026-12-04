@@ -4,6 +4,8 @@ Data: 2026-12-03 (America/Fortaleza)
 
 ## Verificações concluídas neste ambiente
 
+- Commit `a3d2d0e`: interface de manipulação direta do objeto com TransformControls, modos mover/rotacionar/escalar, eixos X/Y/Z, espaço local/mundo e persistência opcional da transformação 3D.
+
 - Implementado modo de manipulação direta do modelo 3D com gizmos de mover, rotacionar e escalar nos eixos X/Y/Z; órbita da câmera permanece independente.
 
 - TypeScript: 10 arquivos `.ts` passaram pela análise sintática/transpilação com o compilador TypeScript global, sem diagnóstico de parsing. Isto não equivale a typecheck semântico.
