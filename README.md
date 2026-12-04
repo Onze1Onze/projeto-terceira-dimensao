@@ -27,7 +27,8 @@ Alguns recursos avançados do prompt mestre não fazem parte desta primeira entr
 
 ## Requisitos
 
-- Node.js 20 ou 22 e npm.
+- Node.js 22.12+ (ou 24 LTS) e npm.
+- Dependências fixadas: SDK Owlbear 2.3.0, Three.js/@types 0.187.0, Vite 6.4.6, Vitest 5.1.2 e TypeScript 5.9.3 (ver `package.json`).
 - Owlbear Rodeo 2.x.
 - Hospedagem HTTPS estática para instalação multiplayer.
 - Modelos remotos em `.glb` ou `.gltf` servidos por HTTPS com CORS permitindo a origem da extensão.
@@ -57,7 +58,7 @@ O diretório de publicação é `dist/`. O `manifest.json` e os SVGs de ícone s
 O workflow `.github/workflows/deploy.yml` constrói e publica `dist/` em cada push para `main`.
 
 1. Abra `Settings → Pages` no repositório.
-2. Em **Build and deployment**, selecione **Deploy from a branch / GitHub Actions** ou, conforme a interface atual, escolha **GitHub Actions** como fonte.
+2. Em **Build and deployment**, selecione **GitHub Actions** como fonte.
 3. Aguarde o workflow `Deploy LENTE 3D to GitHub Pages` concluir sem erros.
 4. A URL esperada do manifest é `https://onze1onze.github.io/projeto-terceira-dimensao/manifest.json`.
 5. Cadastre essa URL no perfil Owlbear e habilite a extensão na sala.
