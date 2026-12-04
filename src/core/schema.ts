@@ -92,7 +92,7 @@ export function defaultPublicConfig(): PublicPropConfig {
     description: "",
     asset: { source: "none" },
     sharingPolicy: {
-      allowPlayerInspection: true,
+      allowPlayerInspection: false,
       allowPlayerAnnotations: false,
       allowPlayerCameraControl: false
     },
@@ -133,7 +133,7 @@ export function readPublicConfig(metadata: unknown): PublicPropConfig {
       revision: typeof asset.revision === "string" ? asset.revision : undefined
     },
     sharingPolicy: {
-      allowPlayerInspection: policy.allowPlayerInspection !== false,
+      allowPlayerInspection: policy.allowPlayerInspection === true,
       allowPlayerAnnotations: policy.allowPlayerAnnotations === true,
       allowPlayerCameraControl: policy.allowPlayerCameraControl === true
     },
