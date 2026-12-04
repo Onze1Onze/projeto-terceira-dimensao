@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { defaultPublicConfig, isValidHttpsAsset, readPublicConfig, ITEM_METADATA_KEY } from "../src/core/schema";
+import { defaultPublicConfig, isValidHttpsAsset, isValidModelAsset, readPublicConfig, ITEM_METADATA_KEY } from "../src/core/schema";
 
 describe("public prop schema", () => {
   it("provides safe defaults for an unconfigured prop", () => {
@@ -43,5 +43,15 @@ describe("public prop schema", () => {
     expect(isValidHttpsAsset("http://cdn.example.com/prop.glb")).toBe(false);
     expect(isValidHttpsAsset("https://user:pass@example.com/prop.glb")).toBe(false);
     expect(isValidHttpsAsset("not a url")).toBe(false);
+  });
+
+  it("rejects manifest and document URLs as 3D model assets", () => {
+    expect(isValidModelAsset("https://cdn.example.com/prop.glb")).toBe(true);
+    expect(isValidModelAsset("https://cdn.example.com/scene.gltf?download=1")).toBe(true);
+    expect(isValidModelAsset("https://cdn.example.com/model/123")).toBe(true);
+    expect(isValidModelAsset("https://cdn.example.com/manifest.json")).toBe(false);
+    expect(isValidModelAsset("https://cdn.example.com/index.html")).toBe(false);
+    expect(isValidModelAsset("https://cdn.example.com/texture.png")).toBe(false);
+    expect(isValidModelAsset("http://cdn.example.com/prop.glb")).toBe(false);
   });
 });
