@@ -53,7 +53,7 @@ async function main() {
   const manifestPath = path.join(dist, "manifest.json");
   const packageJson = JSON.parse(fs.readFileSync(path.join(root, "package.json"), "utf8"));
   const baseUrl = process.env.LENTE3D_ASSET_BASE_URL ??
-    "https://cdn.jsdelivr.net/gh/Onze1Onze/projeto-terceira-dimensao@lente3d-v1.1.3/";
+    `https://rawcdn.githack.com/Onze1Onze/projeto-terceira-dimensao/v${packageJson.version}/`;
 
   if (!fs.existsSync(manifestPath)) throw new Error("dist/manifest.json not found. Run vite build first.");
   const manifest = JSON.parse(fs.readFileSync(manifestPath, "utf8"));
