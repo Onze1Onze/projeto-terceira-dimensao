@@ -1,1 +1,11 @@
-<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none"><rect x="5" y="5" width="54" height="54" rx="5" stroke="#D8D5CB" stroke-width="3"/><path d="M16 43 32 14l16 29H16Z" stroke="#C5A46D" stroke-width="3" stroke-linejoin="round"/><circle cx="32" cy="34" r="7" stroke="#F2EEE5" stroke-width="3"/><path d="M32 27v-9M25.9 37.5l-7.7 4.4M38.1 37.5l7.7 4.4" stroke="#C5A46D" stroke-width="2.5" stroke-linecap="round"/></svg>
+<svg xmlns="http://www.w3.org/2000/svg" width="128" height="128" viewBox="0 0 128 128" fill="none" role="img" aria-labelledby="title">
+  <title id="title">LENTE 3D</title>
+  <rect x="4" y="4" width="120" height="120" rx="18" fill="#17191B"/>
+  <path d="M64 16 105 39.5v49L64 112 23 88.5v-49L64 16Z" stroke="#C5A46D" stroke-width="3.5" stroke-linejoin="round"/>
+  <path d="m23 39.5 41 24 41-24M64 63.5V112" stroke="#C5A46D" stroke-width="3" stroke-linejoin="round"/>
+  <path d="m44 51 20-11.5L84 51v23L64 85.5 44 74V51Z" fill="#25292C" stroke="#E7E2D8" stroke-width="2.5" stroke-linejoin="round"/>
+  <path d="M64 40v45.5M44 51l20 12.5L84 51" stroke="#E7E2D8" stroke-width="2" stroke-linejoin="round"/>
+  <circle cx="64" cy="63.5" r="11.5" fill="#17191B" stroke="#C5A46D" stroke-width="3"/>
+  <circle cx="64" cy="63.5" r="3.5" fill="#E7E2D8"/>
+  <path d="M64 47v5M64 75v5M47.5 63.5h5M75.5 63.5h5" stroke="#E7E2D8" stroke-width="2.5" stroke-linecap="square"/>
+</svg>
