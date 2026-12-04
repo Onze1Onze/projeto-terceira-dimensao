@@ -9,6 +9,8 @@
 - URLs JSON/manifest, HTML, scripts e imagens são rejeitadas no campo de modelos GLB/GLTF; o visualizador mostra orientação específica quando recebe um manifesto.
 - Tratamento de erro no salvamento das anotações privadas.
 - Novo ícone SVG original da LENTE 3D e ícone correspondente para o menu contextual.
+- Workflow deriva o nome da branch de release e a base de URLs do `package.json`, eliminando versões fixadas manualmente no YAML.
+- Atualização de itens no Owlbear preserva o formulário em edição e atualiza a base de metadata para evitar salvar por cima de mudanças concorrentes.
 
 ## 1.1.2
 
